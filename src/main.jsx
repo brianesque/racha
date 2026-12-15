@@ -4,7 +4,8 @@ import './estilos.css';
 import { cargarTodo, cerrarSesion, completarDiasVacios, sb } from './data.js';
 import { totalesPorFecha } from './logic.js';
 import { Icono, Logo } from './ui.jsx';
-import { Acceso, Entrenar, Historial, Hoy, NoPude, OtroDeporte, Registrar } from './pantallas.jsx';
+import { Acceso, Historial, Hoy, NoPude, OtroDeporte, Registrar } from './pantallas.jsx';
+import { Entrenar, Rutinas } from './entrenar.jsx';
 
 const VERSION = __VERSION__;
 
@@ -15,6 +16,7 @@ const PANTALLAS = {
   historial: { titulo: 'Historial', comp: Historial },
   'otro-deporte': { titulo: 'Otro deporte', comp: OtroDeporte },
   'no-pude': { titulo: 'No pude entrenar', comp: NoPude },
+  rutinas: { titulo: 'Rutinas', comp: Rutinas },
 };
 const BARRA = ['hoy', 'entrenar', 'registrar', 'historial'];
 
@@ -102,13 +104,13 @@ function App() {
 
   const pantalla = PANTALLAS[ruta] ?? PANTALLAS.hoy;
   const Comp = pantalla.comp;
-  const esSecundaria = (!BARRA.includes(ruta) && PANTALLAS[ruta]) || params.desde === 'historial';
+  const esSecundaria = (!BARRA.includes(ruta) && PANTALLAS[ruta]) || !!params.desde;
 
   return (
     <div class="app">
       <header class="cabecera">
         {esSecundaria
-          ? <a class="icono" href={params.desde === 'historial' ? '#/historial' : '#/hoy'} aria-label="Volver"><Icono nombre="volver" /></a>
+          ? <a class="icono" href={PANTALLAS[params.desde] ? `#/${params.desde}` : '#/hoy'} aria-label="Volver"><Icono nombre="volver" /></a>
           : <Logo size={30} />}
         <h1>{pantalla.titulo}</h1>
         <button class="icono" aria-label="Actualizar" disabled={actualizando} onClick={actualizar}><span class={actualizando ? 'gira' : ''}><Icono nombre="actualizar" /></span></button>
@@ -135,6 +137,7 @@ function App() {
             <nav>
               {['hoy', 'entrenar', 'registrar', 'historial'].map((r) => <a key={r} href={`#/${r}`}>{PANTALLAS[r].titulo}</a>)}
               <hr />
+              <a href="#/rutinas">Rutinas</a>
               <a href="#/otro-deporte">Hice otro deporte</a>
               <a href="#/no-pude">No pude entrenar</a>
             </nav>

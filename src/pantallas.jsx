@@ -4,6 +4,7 @@ import {
   EJ, calcularRacha, detalleDia, esDiaFijo, fechaCorta, fechaLarga, filasDeCarga, fijosCumplidos, formatoTiempo,
   hoyISO, premioRacha, progresoMinima, semana, sumarDias, tipoProgramado, totalesSemana,
 } from './logic.js';
+import { FilaRutina, rutinasParaHoy } from './entrenar.jsx';
 import { crearCuenta, guardarDia, guardarRegistros, iniciarSesion, reemplazarCargas } from './data.js';
 
 const ir = (ruta) => { location.hash = `#/${ruta}`; };
@@ -111,6 +112,9 @@ export function Hoy({ d, recargar, avisar }) {
   const fijo = esDiaFijo(hoy);
   const tipo = dia?.tipo_dia ?? tipoProgramado(hoy);
   const [guardandoHombro, setGH] = useState(false);
+  // Plan A/B (o la rutina de descanso) y, si falta, la mínima.
+  const minima = d.rutinas.find((r) => r.nivel === 'Mínima');
+  const sugeridas = [...rutinasParaHoy(d, hoy), ...(minima && !prog.cumple ? [minima] : [])];
 
   async function marcarHombro(e) {
     const valor = e.currentTarget.checked;
@@ -143,6 +147,16 @@ export function Hoy({ d, recargar, avisar }) {
         <button class="btn primario" onClick={() => ir('registrar')}>Cargar lo que hice</button>
       </section>
 
+      <section class="tarjeta" aria-label="Para hoy">
+        <p class="rotulo">Para hoy</p>
+        {sugeridas.length === 0 ? <p class="sub">Ya hiciste la mínima. Si querés más, elegí una rutina.</p>
+          : sugeridas.map((r) => <FilaRutina key={r.id} d={d} r={r} desde="hoy" destacada={!!r.plan} />)}
+        <div class="enlaces">
+          <a class="enlace" href="#/rutinas">Cambiar rutina <Icono nombre="flecha" size={16} /></a>
+          <a class="enlace" href="#/registrar">Cargar sin cronómetro <Icono nombre="flecha" size={16} /></a>
+        </div>
+      </section>
+
       <section class="tarjeta" aria-label="Semana">
         <Semana dias={sem} />
         <p class="sub">Esta semana: {fijosCumplidos(sem)} de 3 días fijos (domingo, martes y jueves).</p>
@@ -159,7 +173,7 @@ export function Hoy({ d, recargar, avisar }) {
         <button class="btn" onClick={() => ir('no-pude')}>Hoy no puedo</button>
         <button class="btn" onClick={() => ir('otro-deporte')}>Hice otro deporte</button>
       </div>
-      <p class="nota centro">Las rutinas sugeridas llegan en la próxima iteración.</p>
+
     </>
   );
 }
@@ -174,7 +188,7 @@ const sinTildes = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 
 // Lista de ejercicios en orden alfabético, con búsqueda por nombre o sinónimo.
 // El campo muestra el ejercicio elegido; al tocarlo se vacía para buscar y aparece la lista.
-function SelectorEjercicio({ ejercicios, valor, onCambio }) {
+export function SelectorEjercicio({ ejercicios, valor, onCambio }) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState('');
   const campo = useRef(null);
@@ -220,19 +234,32 @@ function SelectorEjercicio({ ejercicios, valor, onCambio }) {
   );
 }
 
+// Lo que deja el timer al terminar: se lee una sola vez y se borra.
+function leerPrecarga(ejercicios) {
+  let datos = null;
+  try { datos = JSON.parse(sessionStorage.getItem('racha-precarga') ?? 'null'); sessionStorage.removeItem('racha-precarga'); } catch { /* nada */ }
+  if (!datos?.items?.length) return { pendientes: [], nivel: null };
+  const pendientes = datos.items.map((x) => {
+    const ej = ejercicios.find((e) => e.id === x.ejercicio_id);
+    return ej && { clave: Math.random(), ej, series: x.filas.length, filas: x.filas.map((f) => ({ ...f, ejercicio_id: ej.id })) };
+  }).filter(Boolean);
+  return { pendientes, nivel: datos.nivel ?? null };
+}
+
 export function Registrar({ d, params, recargar, avisar }) {
   const hoy = hoyISO();
   const editar = params?.desde === 'historial'; // modo edición de un día ya cargado
+  const [precarga] = useState(() => leerPrecarga(d.ejercicios));
   const fechaInicial = /^\d{4}-\d{2}-\d{2}$/.test(params?.fecha ?? '') && params.fecha <= hoy ? params.fecha : hoy;
   const [fecha, setFecha] = useState(fechaInicial);
   const dia = d.diasPorFecha[fecha];
   const [tipo, setTipo] = useState(null); // null = lo que ya hay o lo programado
-  const [nivel, setNivel] = useState(null);
+  const [nivel, setNivel] = useState(precarga.nivel);
   const [ejId, setEjId] = useState(EJ.FLEXIONES);
   const [series, setSeries] = useState(1);
   const [valor, setValor] = useState('');
   const [peso, setPeso] = useState('');
-  const [pendientes, setPendientes] = useState([]);
+  const [pendientes, setPendientes] = useState(precarga.pendientes);
   const notasDe = (f) => (editar ? d.diasPorFecha[f]?.notas ?? '' : '');
   const [notas, setNotas] = useState(notasDe(fechaInicial));
   const [error, setError] = useState('');
@@ -400,6 +427,7 @@ export function Registrar({ d, params, recargar, avisar }) {
         <button class={`btn ${recien ? 'hecho' : ''}`}>{recien ? <><Icono nombre="ok" size={18} /> {ej?.nombre} agregado</> : `Agregar ${ej?.nombre ?? ''} a la lista`}</button>
       </form>
 
+      {precarga.pendientes.length > 0 && pendientes.length > 0 && <p class="aviso-suave">Esto viene del timer. Revisalo y tocá Guardar.</p>}
       {pendientes.length > 0 && (
         <section class="tarjeta pendientes" aria-label="Por guardar">
           <p class="rotulo">Por guardar ({pendientes.length})</p>
@@ -628,16 +656,5 @@ export function NoPude({ d, recargar, avisar }) {
       {error && <p class="error" role="alert">{error}</p>}
       <button class="btn primario ancho" onClick={confirmar}>Confirmar</button>
     </>
-  );
-}
-
-// ───────────── Entrenar (próxima etapa) ─────────────
-export function Entrenar() {
-  return (
-    <section class="tarjeta vacio">
-      <h2>Timer de intervalos</h2>
-      <p class="sub">El timer (modos Tiempo y Rondas) llega en la próxima etapa. Mientras tanto, cargá lo que hiciste a mano.</p>
-      <button class="btn primario" onClick={() => ir('registrar')}>Cargar sin cronómetro</button>
-    </section>
   );
 }

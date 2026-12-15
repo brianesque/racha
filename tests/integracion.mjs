@@ -38,6 +38,19 @@ const tot = await a.from('totales_dia').select('*');
 ok(!tot.error && tot.data.length === 1 && tot.data[0].repeticiones === 40, 'vista de totales respeta al usuario');
 ok((await a.from('registros').insert({ fecha: '2026-12-15', ejercicio_id: 99, repeticiones: 1 })).error != null, 'ejercicio inexistente rechazado');
 
+// rutinas
+const comunes = (await a.from('rutinas').select('*, pasos:rutina_pasos(*)').is('usuario_id', null)).data ?? [];
+ok(comunes.some((r) => r.nombre === 'Mínima de 5 minutos' && r.pasos.length === 3), 'A ve la rutina mínima común con sus pasos');
+ok((await a.from('rutinas').insert({ nombre: 'trucha común' })).error != null, 'A no puede crear rutinas comunes');
+const idA = (await a.auth.getUser()).data.user.id;
+const propia = await a.from('rutinas').insert({ usuario_id: idA, nombre: 'qa rutina' }).select().single();
+ok(!propia.error, 'A crea su propia rutina');
+ok(((await b.from('rutinas').select('*').eq('id', propia.data?.id ?? 0)).data ?? []).length === 0, 'B no ve la rutina de A');
+ok((await b.from('rutina_pasos').insert({ rutina_id: propia.data?.id ?? 0, orden: 1, ejercicio_id: 2, repeticiones: 5 })).error != null, 'B no puede agregar pasos a la rutina de A');
+await b.from('rutinas').delete().eq('id', comunes[0]?.id ?? 0);
+ok(((await a.from('rutinas').select('id').is('usuario_id', null)).data ?? []).length === comunes.length, 'nadie borra las rutinas comunes');
+await a.from('rutinas').delete().eq('usuario_id', idA);
+
 // limpieza
 await a.from('registros').delete().gte('id', 0); await a.from('dias').delete().gte('fecha', '2000-01-01');
 console.log(fallas ? `${fallas} FALLAS` : 'todo OK'); process.exit(fallas ? 1 : 0);

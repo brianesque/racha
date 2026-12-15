@@ -44,13 +44,15 @@ function revisar({ data, error }) {
 
 // Trae todo lo del usuario. Con pocos datos alcanza; más adelante se pagina.
 async function cargarTodo_real() {
-  const [ejercicios, registros, dias, perfil] = await Promise.all([
+  const [ejercicios, registros, dias, perfil, rutinas] = await Promise.all([
     sb.from('ejercicios').select('*').order('id').then(revisar),
     sb.from('registros').select('*').order('fecha').order('id').then(revisar),
     sb.from('dias').select('*').order('fecha').then(revisar),
     sb.from('perfiles').select('usuario').maybeSingle().then(revisar),
+    sb.from('rutinas').select('*, pasos:rutina_pasos(*)').order('orden').order('nombre').then(revisar),
   ]);
-  return { ejercicios, registros, dias, usuario: perfil?.usuario ?? '' };
+  for (const r of rutinas) r.pasos.sort((a, b) => a.orden - b.orden);
+  return { ejercicios, registros, dias, rutinas, usuario: perfil?.usuario ?? '' };
 }
 
 // Al abrir: completa los días anteriores sin fila (los vacíos quedan "sin actividad").

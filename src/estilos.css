@@ -192,3 +192,46 @@ details summary { cursor: pointer; color: var(--gris); font-size: 14px; padding:
 .cargando { min-height: 100dvh; display: grid; place-items: center; }
 .check .sub { font-weight: 400; }
 .acciones .btn { padding: 8px 12px; line-height: 1.2; text-align: center; }
+
+/* ───── Entrenar y rutinas ───── */
+.segmentado { display: flex; gap: 6px; background: var(--arena); border-radius: 14px; padding: 4px; }
+.segmentado button { flex: 1; min-height: 44px; border: 0; border-radius: 11px; background: transparent; font-weight: 600; cursor: pointer; }
+.segmentado button.activo { background: var(--tinta); color: #fff; }
+.chip.activo-verde { background: var(--pino); color: #fff; border-color: var(--pino); }
+.grande-btn { min-height: 56px; font-size: 17px; }
+.centro-self { align-self: center; }
+.insignia { flex: none; font-size: 12px; font-weight: 600; color: var(--pino); background: #C9DACF; border-radius: 10px; padding: 3px 8px; }
+.pasos { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.nota-hombro { margin: 0; font-size: 13px; color: var(--gris); background: var(--arena); border-radius: 10px; padding: 8px 10px; }
+.aviso-suave { margin: 0; font-size: 14px; color: #6B4A05; background: #F6E9C8; border-radius: 10px; padding: 8px 10px; }
+.alerta { color: #8A5A00; }
+.enlaces { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.fila-rutina { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 14px; background: var(--blanco); border: 1px solid var(--linea); border-radius: 14px; text-decoration: none; color: var(--tinta); }
+.fila-rutina.destacada { border: 2px solid var(--brasa); }
+.fila-rutina .crece { display: flex; flex-direction: column; gap: 2px; }
+
+.reproductor { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 4px; }
+.pastilla { font-size: 13px; font-weight: 700; letter-spacing: .08em; color: #fff; background: var(--brasa); padding: 6px 14px; border-radius: 999px; }
+.pastilla.descanso { background: var(--pino); }
+.pastilla.previa { background: var(--gris); }
+.nombre-fase { margin: 0; font-size: 40px; line-height: 1.1; text-align: center; }
+.anillo { position: relative; width: 240px; height: 240px; }
+.anillo-centro { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.arco { stroke: var(--brasa); transition: stroke-dashoffset .1s linear; }
+.arco.descanso { stroke: var(--pino); }
+.arco.previa { stroke: var(--gris); }
+.numero-fase { font-family: var(--titulos); font-weight: 700; font-size: 64px; line-height: 1; font-variant-numeric: tabular-nums; }
+.reloj { font-size: 72px; }
+.reps-grande { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 0; }
+.reps-grande .numero-fase { font-size: 96px; }
+.controles { display: flex; align-items: center; justify-content: center; gap: 20px; }
+.redondo { width: 56px; height: 56px; border-radius: 50%; border: 1.5px solid var(--tinta); background: transparent; color: var(--tinta); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.redondo.principal { width: 76px; height: 76px; border: 0; background: var(--tinta); color: #fff; }
+.redondo:disabled { opacity: .35; }
+.espacio-redondo { width: 56px; }
+.circuito { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 18px; text-align: center; }
+.circuito strong { font-family: var(--titulos); }
+.contador-rondas { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 300px; }
+.contador-rondas .centro { display: flex; flex-direction: column; align-items: center; }
+.final { align-items: stretch; }
+.final h2 { margin: 0; }

@@ -18,16 +18,19 @@ Actualizado: 15/12/2026.
 
 ## Próximas iteraciones
 
-### 2. Rutinas y timer
-- Biblioteca de rutinas (Plan A afuera, Plan B en casa, filtros Todas/Afuera/Casa) y rutina sugerida en Hoy con "Empezar" y "Cambiar rutina". La biblioteca real la pasa Brian.
-- Cada usuario arma sus propias rutinas sobre el catálogo común.
-- Timer de intervalos (modos Tiempo y Rondas; trabajo/descanso/rondas; cuenta previa, aviso a mitad, pitidos; pausa al salir). Al terminar lleva a Registrar.
-- Circuito por repeticiones (5-10-15) con contador de rondas.
-- "Cargar sin cronómetro" también desde Hoy, no solo desde Entrenar.
-- Rutina corta para días de descanso: movilidad, equilibrio y estiramientos (sin dominadas ni flexiones).
-- No repetir el grupo muscular del día anterior al sugerir la rutina.
-- Nota fija de hombro en cada rutina: cortar el ejercicio si hay dolor.
-- Menú con Rutinas.
+### 2. Rutinas y timer — hecho el 16/12 salvo los datos
+Hecho:
+- Timer modo **Tiempo** (trabajo/descanso/rondas, ejercicio opcional) y modo **Rondas** (circuito tipo 5-10-15 con contador y tiempo límite).
+- Cuenta previa (sin/5/10 s), pitidos en los últimos 3 s, aviso a mitad, voz con el nombre del ejercicio, pantalla encendida, pausa al salir de la app, opciones recordadas.
+- Rutinas en la base (comunes o por usuario), pantalla Rutinas (Para hoy + biblioteca Todas/Afuera/Casa), rutina guiada serie por serie (con tiempo o "Listo" para repeticiones).
+- "Para hoy" en Hoy: Plan A/B en días de entrenamiento, rutinas de descanso en días de descanso, y la mínima si falta. "Cambiar rutina" y "Cargar sin cronómetro".
+- Al terminar, lo hecho pasa a Registrar para revisar y guardar (con el nivel de la rutina).
+- Aviso si la rutina repite el grupo muscular de ayer. Nota fija de hombro en cada rutina.
+- Rutinas en el menú.
+
+Falta (depende de Brian):
+- Cargar las rutinas reales (Plan A, Plan B, descanso, Yam) y los ejercicios que usen, con grupo muscular. Se cargan por SQL en `rutinas` y `rutina_pasos`.
+- Editor de rutinas dentro de la app (más adelante).
 
 ### 3. Reglas de "No pude entrenar"
 - La rutina pasa al próximo día hábil, máximo 1 día, salvo viaje o enfermedad.
@@ -75,3 +78,4 @@ Actualizado: 15/12/2026.
 - Que la sesión no se pierda en la app instalada en el iPhone tras 8+ días (WebKit dice que las apps de inicio tienen excepción; falta probarlo en el dispositivo).
 - Que el latido externo cuente como actividad para que Supabase no pause el proyecto.
 - Que en el iPhone el buscador de ejercicios abra el teclado bien al tocarlo.
+- Timer en el iPhone: pitidos con el teléfono en silencio, voz en español, pantalla encendida, pausa al salir.
