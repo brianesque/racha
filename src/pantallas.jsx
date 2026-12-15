@@ -1,13 +1,58 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Chips, Icono, Logo, Semana, Stepper } from './ui.jsx';
 import {
-  EJ, calcularRacha, esDiaFijo, fechaCorta, fechaLarga, filasDeCarga, fijosCumplidos, formatoTiempo,
-  hoyISO, progresoMinima, semana, sumarDias, tipoProgramado, totalesSemana,
+  EJ, calcularRacha, detalleDia, esDiaFijo, fechaCorta, fechaLarga, filasDeCarga, fijosCumplidos, formatoTiempo,
+  hoyISO, premioRacha, progresoMinima, semana, sumarDias, tipoProgramado, totalesSemana,
 } from './logic.js';
-import { borrarRegistro, crearCuenta, guardarDia, guardarRegistros, iniciarSesion } from './data.js';
+import { actualizarRegistro, borrarRegistro, crearCuenta, guardarDia, guardarRegistros, iniciarSesion } from './data.js';
 
 const ir = (ruta) => { location.hash = `#/${ruta}`; };
-const valorEj = (ej, t) => (ej.medida === 'Tiempo' ? formatoTiempo(t.seg) : `${t.rep} rep`);
+const valorEj = (ej, t) => (ej?.medida === 'Tiempo' ? formatoTiempo(t.seg) : `${t.rep} rep`);
+const valorCarga = (ej, r, corto = false) => (ej?.medida === 'Tiempo' ? formatoTiempo(r.tiempo_seg) : corto ? `${r.repeticiones}` : `${r.repeticiones} rep`)
+  + (!corto && Number(r.peso_extra_kg) ? ` · ${r.peso_extra_kg} kg` : '');
+
+// Tarjeta de la racha: oscura si hoy falta la mínima, encendida si ya está. Medallas por días seguidos.
+const COLORES_FESTEJO = ['#F4F1EA', '#E0A526', '#1F4D3A', '#F7C9B4'];
+function TarjetaRacha({ racha, texto }) {
+  const hoy = hoyISO();
+  const premio = premioRacha(racha.dias);
+  const medallaHoy = racha.hoyCumple && premio.logrado === racha.dias;
+  // Festejo una sola vez por día, la primera vez que se ve la racha encendida.
+  const [festejo] = useState(() => {
+    if (!racha.hoyCumple) return false;
+    try {
+      if (localStorage.getItem('racha-festejo') === hoy) return false;
+      localStorage.setItem('racha-festejo', hoy);
+    } catch { /* sin almacenamiento */ }
+    return true;
+  });
+  const logo = medallaHoy ? { fondo: '#E0A526', trazo: '#1B1B1A' }
+    : racha.hoyCumple ? { fondo: '#F4F1EA', trazo: '#B93A0B' }
+    : { fondo: '#3A3936', trazo: '#8A857B' };
+
+  return (
+    <section class={`tarjeta racha ${racha.hoyCumple ? 'encendida' : ''}`} aria-label="Racha">
+      {festejo && (
+        <div class="festejo" aria-hidden="true">
+          {Array.from({ length: 22 }, (_, i) => <i key={i} style={{ '--x': `${(i * 37) % 100}%`, '--d': `${(i % 7) * 0.07}s`, '--c': COLORES_FESTEJO[i % 4] }} />)}
+        </div>
+      )}
+      <div class="racha-fila">
+        <span class={festejo ? 'salta' : ''}><Logo size={54} {...logo} /></span>
+        <div>
+          <p class="rotulo">Racha actual</p>
+          <p class="numero">{racha.dias} <span>{racha.dias === 1 ? 'día' : 'días'}</span></p>
+        </div>
+      </div>
+      {festejo && <p class="festejo-texto">{medallaHoy ? `¡Medalla de ${racha.dias} días!` : '¡Hoy ya suma! Bien ahí.'}</p>}
+      <p class="sub">{texto}</p>
+      <div class="premios">
+        {premio.logrado && <span class="medalla"><Icono nombre="medalla" size={16} /> {premio.logrado} días</span>}
+        {premio.proximo && <span class="proxima">Próxima medalla: {premio.proximo} días · {premio.faltan === 1 ? 'falta 1' : `faltan ${premio.faltan}`}</span>}
+      </div>
+    </section>
+  );
+}
 
 // ───────────── Acceso ─────────────
 export function Acceso({ modo }) {
@@ -79,13 +124,7 @@ export function Hoy({ d, recargar, avisar }) {
     <>
       <p class="fecha">{fechaLarga(hoy)} · <span class={fijo ? 'acento' : ''}>{tipo === 'Entrenamiento' ? 'día de entrenamiento' : tipo.toLowerCase()}</span></p>
 
-      <section class="tarjeta racha" aria-label="Racha">
-        <div>
-          <p class="rotulo">Racha actual</p>
-          <p class="numero">{racha.dias} <span>{racha.dias === 1 ? 'día' : 'días'}</span></p>
-        </div>
-        <p class="sub">{racha.hoyCumple ? 'Hoy ya suma.' : racha.dias ? 'Hacé la mínima hoy para que siga.' : 'Hacé la mínima hoy para empezarla.'}</p>
-      </section>
+      <TarjetaRacha racha={racha} texto={racha.hoyCumple ? 'Hoy ya suma.' : racha.dias ? 'Hacé la mínima hoy para que siga.' : 'Hacé la mínima hoy para empezarla.'} />
 
       <section class="tarjeta" aria-label="Mínima de hoy">
         <div class="titulo-tarjeta">
@@ -126,9 +165,11 @@ export function Hoy({ d, recargar, avisar }) {
 }
 
 // ───────────── Registrar ─────────────
-export function Registrar({ d, recargar, avisar }) {
+export function Registrar({ d, params, recargar, avisar }) {
   const hoy = hoyISO();
-  const [fecha, setFecha] = useState(hoy);
+  const desdeHistorial = params?.desde === 'historial';
+  const fechaInicial = /^\d{4}-\d{2}-\d{2}$/.test(params?.fecha ?? '') && params.fecha <= hoy ? params.fecha : hoy;
+  const [fecha, setFecha] = useState(fechaInicial);
   const dia = d.diasPorFecha[fecha];
   const [tipo, setTipo] = useState(null); // null = lo que ya hay o lo programado
   const [nivel, setNivel] = useState(null);
@@ -137,19 +178,24 @@ export function Registrar({ d, recargar, avisar }) {
   const [valor, setValor] = useState('');
   const [peso, setPeso] = useState('');
   const [pendientes, setPendientes] = useState([]);
-  const [notas, setNotas] = useState('');
+  const [notas, setNotas] = useState(d.diasPorFecha[fechaInicial]?.notas ?? '');
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const [recien, setRecien] = useState(null); // último agregado, para la pista visual
+  const [editando, setEditando] = useState(null); // { id, valor, peso }
+  const temporizador = useRef(null);
+  useEffect(() => () => clearTimeout(temporizador.current), []);
 
   const ej = d.ejercicios.find((e) => e.id === Number(ejId));
   const tipoActual = tipo ?? (dia && !dia.sin_actividad ? dia.tipo_dia : tipoProgramado(fecha));
   const nivelActual = nivel ?? dia?.nivel ?? '';
   const cargados = d.registros.filter((r) => r.fecha === fecha);
-  const totalesDia = d.totales[fecha] ?? {};
+  const grupos = detalleDia(cargados, d.ejercicios);
 
   function cambiarFecha(v) {
     if (!v || v > hoy) return;
-    setFecha(v); setTipo(null); setNivel(null);
+    setFecha(v); setTipo(null); setNivel(null); setEditando(null);
+    setNotas(d.diasPorFecha[v]?.notas ?? '');
   }
 
   function agregar(e) {
@@ -157,40 +203,93 @@ export function Registrar({ d, recargar, avisar }) {
     setError('');
     const r = filasDeCarga({ fecha, ejercicio: ej, series, valor, peso });
     if (r.error) return setError(r.error);
-    setPendientes([...pendientes, { clave: Math.random(), ej, series, valor, peso, filas: r.filas }]);
+    const clave = Math.random();
+    setPendientes([...pendientes, { clave, ej, series, valor, peso, filas: r.filas }]);
     setValor(''); setPeso(''); setSeries(1);
+    setRecien(clave);
+    clearTimeout(temporizador.current);
+    temporizador.current = setTimeout(() => setRecien(null), 1800);
+    avisar(`${ej.nombre} agregado. Tocá Guardar al terminar.`);
   }
 
   async function guardar() {
     setError('');
     const filas = pendientes.flatMap((p) => p.filas.map((f) => ({ ...f, fecha })));
-    if (!filas.length && !notas.trim() && tipo == null && nivel == null) return setError('No hay nada para guardar.');
+    const notasCambiaron = notas.trim() !== (dia?.notas ?? '').trim();
+    if (!filas.length && !notasCambiaron && tipo == null && nivel == null) return setError('No hay nada para guardar.');
     setGuardando(true);
     try {
       await guardarRegistros(filas);
-      const notasFinal = notas.trim() ? [dia?.notas, notas.trim()].filter(Boolean).join('\n') : dia?.notas ?? null;
       await guardarDia(fecha, {
         tipo_dia: tipoActual,
         entrene: filas.length > 0 || cargados.length > 0,
         nivel: nivelActual || null,
-        notas: notasFinal,
+        notas: notas.trim() || null,
       }, dia);
-      setPendientes([]); setNotas(''); setTipo(null); setNivel(null);
       await recargar();
       avisar('Guardado.');
+      ir(desdeHistorial ? 'historial' : 'hoy');
     } catch (err) {
       setError(`No se guardó: ${err.message}`);
-    } finally {
       setGuardando(false);
     }
   }
 
-  async function borrar(r) {
-    const e = d.ejercicios.find((x) => x.id === r.ejercicio_id);
-    if (!confirm(`¿Borrar ${e?.nombre ?? 'esta carga'} (${e?.medida === 'Tiempo' ? formatoTiempo(r.tiempo_seg) : `${r.repeticiones} rep`})?`)) return;
+  function editar(r, e) {
+    setEditando({
+      id: r.id,
+      valor: e?.medida === 'Tiempo' ? formatoTiempo(r.tiempo_seg) : String(r.repeticiones ?? ''),
+      peso: Number(r.peso_extra_kg) ? String(r.peso_extra_kg) : '',
+    });
+  }
+
+  async function guardarEdicion(r, e) {
+    const x = filasDeCarga({ fecha, ejercicio: e, series: 1, valor: editando.valor, peso: editando.peso });
+    if (x.error) return avisar(x.error);
+    const f = x.filas[0];
+    try {
+      await actualizarRegistro(r.id, { repeticiones: f.repeticiones, tiempo_seg: f.tiempo_seg, peso_extra_kg: f.peso_extra_kg });
+      setEditando(null);
+      await recargar();
+      avisar('Carga corregida.');
+    } catch (err) { avisar(`No se guardó: ${err.message}`); }
+  }
+
+  async function borrar(r, e) {
+    if (!confirm(`¿Borrar ${e?.nombre ?? 'esta carga'} (${valorCarga(e, r)})?`)) return;
     try { await borrarRegistro(r.id); await recargar(); avisar('Carga borrada.'); }
     catch (err) { avisar(`No se borró: ${err.message}`); }
   }
+
+  const seccionCargado = (
+    <section class="tarjeta" aria-label="Ya cargado ese día">
+      <p class="rotulo">Ya guardado el {fechaCorta(fecha)}</p>
+      {grupos.length === 0 ? <p class="sub">Nada todavía.</p> : grupos.map((g) => (
+        <div class="grupo-ej" key={g.ejercicio?.id}>
+          <div class="grupo-cabeza"><strong>{g.ejercicio?.nombre}</strong><span>{valorEj(g.ejercicio, g)}</span></div>
+          <ul class="lista">
+            {g.cargas.map((r, i) => (editando?.id === r.id ? (
+              <li key={r.id} class="editando">
+                <span class="serie">Serie {i + 1}</span>
+                <input aria-label={g.ejercicio?.medida === 'Tiempo' ? 'Tiempo (m:ss)' : 'Repeticiones'} inputMode={g.ejercicio?.medida === 'Tiempo' ? 'text' : 'numeric'} value={editando.valor} onInput={(ev) => setEditando({ ...editando, valor: ev.currentTarget.value })} />
+                <input aria-label="Peso extra (kg)" placeholder="kg" inputMode="decimal" value={editando.peso} onInput={(ev) => setEditando({ ...editando, peso: ev.currentTarget.value })} />
+                <button class="icono ok" aria-label="Guardar corrección" onClick={() => guardarEdicion(r, g.ejercicio)}><Icono nombre="ok" size={20} /></button>
+                <button class="icono" aria-label="Cancelar" onClick={() => setEditando(null)}><Icono nombre="cerrar" size={18} /></button>
+              </li>
+            ) : (
+              <li key={r.id}>
+                <span><span class="serie">Serie {i + 1}</span> {valorCarga(g.ejercicio, r)}</span>
+                <span class="botones">
+                  <button class="icono" aria-label={`Editar ${g.ejercicio?.nombre} serie ${i + 1}`} onClick={() => editar(r, g.ejercicio)}><Icono nombre="lapiz" size={18} /></button>
+                  <button class="icono" aria-label={`Borrar ${g.ejercicio?.nombre} serie ${i + 1}`} onClick={() => borrar(r, g.ejercicio)}><Icono nombre="borrar" size={18} /></button>
+                </span>
+              </li>
+            )))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
 
   return (
     <>
@@ -203,6 +302,8 @@ export function Registrar({ d, recargar, avisar }) {
         <p class="rotulo">Nivel</p>
         <Chips etiqueta="Nivel" opciones={[{ valor: 'Completa', texto: 'Completa' }, { valor: 'Mínima', texto: 'Mínima' }, { valor: '', texto: 'Sin marcar' }]} valor={nivelActual} onCambio={setNivel} />
       </section>
+
+      {desdeHistorial && seccionCargado}
 
       <form class="tarjeta form" onSubmit={agregar}>
         <p class="rotulo">Agregar ejercicio</p>
@@ -218,55 +319,31 @@ export function Registrar({ d, recargar, avisar }) {
           </label>
         </div>
         <label>Peso extra (kg)<input inputMode="decimal" placeholder="0" value={peso} onInput={(e) => setPeso(e.currentTarget.value)} /></label>
-        <button class="btn">Agregar a la lista</button>
+        <button class={`btn ${recien ? 'hecho' : ''}`}>{recien ? <><Icono nombre="ok" size={18} /> Agregado a la lista</> : 'Agregar a la lista'}</button>
       </form>
 
       {pendientes.length > 0 && (
-        <section class="tarjeta" aria-label="Por guardar">
-          <p class="rotulo">Por guardar</p>
+        <section class="tarjeta pendientes" aria-label="Por guardar">
+          <p class="rotulo">Por guardar ({pendientes.length})</p>
           <ul class="lista">
             {pendientes.map((p) => (
-              <li key={p.clave}>
+              <li key={p.clave} class={p.clave === recien ? 'nuevo' : ''}>
                 <span>{p.ej.nombre}: {p.series > 1 ? `${p.series} × ` : ''}{p.ej.medida === 'Tiempo' ? formatoTiempo(p.filas[0].tiempo_seg) : `${p.filas[0].repeticiones} rep`}{p.filas[0].peso_extra_kg ? ` con ${p.filas[0].peso_extra_kg} kg` : ''}</span>
                 <button class="icono" aria-label={`Quitar ${p.ej.nombre}`} onClick={() => setPendientes(pendientes.filter((x) => x !== p))}><Icono nombre="cerrar" size={18} /></button>
               </li>
             ))}
           </ul>
+          <p class="nota">Todavía no está guardado. Tocá Guardar al terminar.</p>
         </section>
       )}
 
-      <label class="tarjeta">Notas<textarea rows={2} placeholder="Cómo dormiste, comiste, ánimo, hombro…" value={notas} onInput={(e) => setNotas(e.currentTarget.value)} /></label>
+      <label class="tarjeta">Notas del día<textarea rows={2} placeholder="Cómo dormiste, comiste, ánimo, hombro…" value={notas} onInput={(e) => setNotas(e.currentTarget.value)} /></label>
       {error && <p class="error" role="alert">{error}</p>}
-      <button class="btn primario ancho" disabled={guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+      <button class="btn primario ancho" disabled={guardando} onClick={guardar}>
+        {guardando ? 'Guardando…' : pendientes.length ? `Guardar (${pendientes.length})` : 'Guardar'}
+      </button>
 
-      <section class="tarjeta" aria-label="Ya cargado ese día">
-        <p class="rotulo">Ya cargado el {fechaCorta(fecha)}</p>
-        {cargados.length === 0 ? <p class="sub">Nada todavía.</p> : (
-          <>
-            <ul class="totales">
-              {Object.entries(totalesDia).map(([id, t]) => {
-                const e = d.ejercicios.find((x) => x.id === Number(id));
-                return <li key={id}><span>{e?.nombre}</span><strong>{valorEj(e, t)}</strong></li>;
-              })}
-            </ul>
-            <details>
-              <summary>Ver cada carga ({cargados.length})</summary>
-              <ul class="lista">
-                {cargados.map((r) => {
-                  const e = d.ejercicios.find((x) => x.id === r.ejercicio_id);
-                  return (
-                    <li key={r.id}>
-                      <span>{e?.nombre}{r.serie ? ` · serie ${r.serie}` : ''}: {e?.medida === 'Tiempo' ? formatoTiempo(r.tiempo_seg) : `${r.repeticiones} rep`}{Number(r.peso_extra_kg) ? ` · ${r.peso_extra_kg} kg` : ''}</span>
-                      <button class="icono" aria-label={`Borrar ${e?.nombre}`} onClick={() => borrar(r)}><Icono nombre="borrar" size={18} /></button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </details>
-          </>
-        )}
-        {dia?.notas && <p class="sub notas">Notas: {dia.notas}</p>}
-      </section>
+      {!desdeHistorial && seccionCargado}
     </>
   );
 }
@@ -274,23 +351,19 @@ export function Registrar({ d, recargar, avisar }) {
 // ───────────── Historial ─────────────
 export function Historial({ d }) {
   const hoy = hoyISO();
+  const [cuantos, setCuantos] = useState(14);
   const racha = calcularRacha(d.totales, hoy);
   const sem = semana(hoy, d.totales, d.diasPorFecha);
   const tSem = totalesSemana(d.totales, hoy);
   const dominadas = d.registros.filter((r) => r.ejercicio_id === EJ.DOMINADAS && r.repeticiones);
   const mejor = dominadas.reduce((m, r) => (r.repeticiones > (m?.repeticiones ?? 0) ? r : m), null);
   const primera = [...d.registros.map((r) => r.fecha), ...d.dias.map((x) => x.fecha)].sort()[0] ?? hoy;
-  const ultimos = Array.from({ length: 14 }, (_, i) => sumarDias(hoy, -i)).filter((f) => f >= primera);
+  const ultimos = Array.from({ length: cuantos }, (_, i) => sumarDias(hoy, -i)).filter((f) => f >= primera);
+  const hayMas = sumarDias(hoy, -cuantos) >= primera;
 
   return (
     <>
-      <section class="tarjeta racha">
-        <div>
-          <p class="rotulo">Racha actual</p>
-          <p class="numero">{racha.dias} <span>{racha.dias === 1 ? 'día' : 'días'}</span></p>
-        </div>
-        <p class="sub">{racha.desde ? `Desde el ${fechaLarga(racha.desde).toLowerCase()}. ` : ''}Cuenta si hiciste la mínima o más. Los deportes no cuentan.</p>
-      </section>
+      <TarjetaRacha racha={racha} texto={`${racha.desde ? `Desde el ${fechaLarga(racha.desde).toLowerCase()}. ` : ''}Cuenta si hiciste la mínima o más. Los deportes no cuentan.`} />
 
       <section class="tarjeta">
         <Semana dias={sem} />
@@ -316,27 +389,56 @@ export function Historial({ d }) {
       </section>
 
       <section class="tarjeta">
-        <p class="rotulo">Últimos 14 días</p>
+        <p class="rotulo">Días · tocá uno para ver el detalle</p>
         <ul class="dias">
           {ultimos.map((f) => {
             const dia = d.diasPorFecha[f];
-            const tot = d.totales[f] ?? {};
-            const cumple = progresoMinima(tot).cumple;
-            const resumen = Object.entries(tot).map(([id, t]) => {
-              const e = d.ejercicios.find((x) => x.id === Number(id));
-              return `${e?.nombre} ${valorEj(e, t)}`;
-            }).join(' · ');
-            let etiqueta = dia?.sin_actividad ? 'Sin actividad' : dia?.tipo_dia ?? (f === hoy ? 'Hoy' : '—');
+            const cumple = progresoMinima(d.totales[f] ?? {}).cumple;
+            const grupos = detalleDia(d.registros.filter((r) => r.fecha === f), d.ejercicios);
+            let etiqueta = dia?.sin_actividad ? 'Sin actividad' : dia?.tipo_dia ?? (grupos.length ? 'Entrenamiento' : f === hoy ? 'Hoy, sin cargar' : '—');
             if (dia?.tipo_dia === 'Otro deporte' && dia.deporte) etiqueta += `: ${dia.deporte}`;
             if (dia?.tipo_dia === 'No pude entrenar' && dia.motivo) etiqueta += `: ${dia.motivo}`;
+            const estado = cumple ? 'hecho' : dia?.tipo_dia === 'Otro deporte' ? 'deporte' : dia?.tipo_dia === 'No pude entrenar' ? 'nopude' : '';
+            const nombreDia = fechaLarga(f).split(' ')[0].slice(0, 3);
             return (
-              <li key={f} class={cumple ? 'ok' : ''}>
-                <div class="cabeza"><span>{fechaCorta(f).slice(0, 5)} {fechaLarga(f).split(' ')[0].slice(0, 3)}</span><span class="etiqueta">{etiqueta}</span>{cumple && <span class="sello"><Icono nombre="ok" size={14} /> Mínima</span>}</div>
-                {resumen && <p class="sub">{resumen}</p>}
+              <li key={f}>
+                <details>
+                  <summary>
+                    <span class={`marca-dia ${estado}`} aria-label={cumple ? 'Mínima cumplida' : 'Mínima no cumplida'}>{cumple && <Icono nombre="ok" size={16} />}</span>
+                    <span class="dia-fecha">{nombreDia} {fechaCorta(f).slice(0, 5)}</span>
+                    <span class="etiqueta">{etiqueta}{dia?.nivel ? ` · ${dia.nivel}` : ''}</span>
+                    <span class="chevron"><Icono nombre="abajo" size={18} /></span>
+                  </summary>
+                  <div class="detalle">
+                    {grupos.length === 0 ? <p class="sub">Sin ejercicios cargados.</p> : (
+                      <ul class="totales">
+                        {grupos.map((g) => {
+                          const pesos = [...new Set(g.cargas.map((r) => Number(r.peso_extra_kg)).filter(Boolean))];
+                          return (
+                            <li key={g.ejercicio?.id}>
+                              <span>{g.ejercicio?.nombre}
+                                <small class="series">
+                                  {g.cargas.length > 1 ? `${g.cargas.length} series: ${g.cargas.map((r) => valorCarga(g.ejercicio, r, true)).join(' + ')}` : '1 serie'}
+                                  {pesos.length ? ` · con ${pesos.join('/')} kg` : ''}
+                                </small>
+                              </span>
+                              <strong>{valorEj(g.ejercicio, g)}</strong>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {dia?.cansancio && dia.tipo_dia === 'Otro deporte' && <p class="sub">Cansancio: {dia.cansancio}/10</p>}
+                    {dia?.hombro && <p class="sub">Hombro con bandas: hecho</p>}
+                    {dia?.notas && <p class="sub notas">{dia.notas}</p>}
+                    <a class="btn" href={`#/registrar?fecha=${f}&desde=historial`}><Icono nombre="lapiz" size={18} /> {grupos.length ? 'Editar este día' : 'Cargar este día'}</a>
+                  </div>
+                </details>
               </li>
             );
           })}
         </ul>
+        {hayMas && <button class="btn" onClick={() => setCuantos(cuantos + 14)}>Ver 14 días más</button>}
       </section>
     </>
   );

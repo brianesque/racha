@@ -29,5 +29,6 @@ export const demo = {
     estado.dias.push({ fecha, tipo_dia: 'Descanso', entrene: false, ...existente, ...cambios, sin_actividad: false });
   },
   guardarRegistros: async (filas) => { for (const f of filas) estado.registros.push({ id: id++, ...f }); },
+  actualizarRegistro: async (rid, c) => { estado.registros = estado.registros.map((x) => (x.id === rid ? { ...x, ...c } : x)); },
   borrarRegistro: async (rid) => { estado.registros = estado.registros.filter((x) => x.id !== rid); },
 };

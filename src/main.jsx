@@ -18,10 +18,13 @@ const PANTALLAS = {
 };
 const BARRA = ['hoy', 'entrenar', 'registrar', 'historial'];
 
-const rutaActual = () => location.hash.replace(/^#\/?/, '') || 'hoy';
+const hashActual = () => location.hash.replace(/^#\/?/, '');
+const rutaActual = () => hashActual().split('?')[0] || 'hoy';
+const paramsActuales = () => Object.fromEntries(new URLSearchParams(hashActual().split('?')[1] ?? ''));
 
 function App() {
   const [ruta, setRuta] = useState(rutaActual());
+  const [params, setParams] = useState(paramsActuales());
   const [sesion, setSesion] = useState(undefined); // undefined = averiguando
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState('');
@@ -30,7 +33,7 @@ function App() {
   const [actualizando, setActualizando] = useState(false);
 
   useEffect(() => {
-    const f = () => { setRuta(rutaActual()); setMenu(false); window.scrollTo(0, 0); };
+    const f = () => { setRuta(rutaActual()); setParams(paramsActuales()); setMenu(false); window.scrollTo(0, 0); };
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
@@ -99,13 +102,13 @@ function App() {
 
   const pantalla = PANTALLAS[ruta] ?? PANTALLAS.hoy;
   const Comp = pantalla.comp;
-  const esSecundaria = !BARRA.includes(ruta) && PANTALLAS[ruta];
+  const esSecundaria = (!BARRA.includes(ruta) && PANTALLAS[ruta]) || params.desde === 'historial';
 
   return (
     <div class="app">
       <header class="cabecera">
         {esSecundaria
-          ? <a class="icono" href="#/hoy" aria-label="Volver a Hoy"><Icono nombre="volver" /></a>
+          ? <a class="icono" href={params.desde === 'historial' ? '#/historial' : '#/hoy'} aria-label="Volver"><Icono nombre="volver" /></a>
           : <Logo size={30} />}
         <h1>{pantalla.titulo}</h1>
         <button class="icono" aria-label="Actualizar" disabled={actualizando} onClick={actualizar}><span class={actualizando ? 'gira' : ''}><Icono nombre="actualizar" /></span></button>
@@ -114,7 +117,7 @@ function App() {
 
       <main class="contenido">
         {error && <p class="error" role="alert">{error} <button class="enlace" onClick={recargar}>Reintentar</button></p>}
-        {vista ? <Comp key={ruta} d={vista} recargar={recargar} avisar={avisar} /> : !error && <p class="sub centro">Cargando…</p>}
+        {vista ? <Comp key={hashActual()} d={vista} params={params} recargar={recargar} avisar={avisar} /> : !error && <p class="sub centro">Cargando…</p>}
       </main>
 
       <nav class="barra" aria-label="Secciones">

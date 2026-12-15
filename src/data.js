@@ -92,6 +92,10 @@ async function guardarRegistros_real(filas) {
   revisar(await sb.from('registros').insert(filas));
 }
 
+async function actualizarRegistro_real(id, cambios) {
+  revisar(await sb.from('registros').update(cambios).eq('id', id));
+}
+
 async function borrarRegistro_real(id) {
   revisar(await sb.from('registros').delete().eq('id', id));
 }
@@ -101,3 +105,4 @@ export const completarDiasVacios = DEMO ? demo.completarDiasVacios : completarDi
 export const guardarDia = DEMO ? demo.guardarDia : guardarDia_real;
 export const guardarRegistros = DEMO ? demo.guardarRegistros : guardarRegistros_real;
 export const borrarRegistro = DEMO ? demo.borrarRegistro : borrarRegistro_real;
+export const actualizarRegistro = DEMO ? demo.actualizarRegistro : actualizarRegistro_real;

@@ -176,3 +176,26 @@ export function filasDeCarga({ fecha, ejercicio, series, valor, peso }) {
   }
   return { filas };
 }
+
+// Premios de la racha: hitos en días seguidos.
+export const HITOS = [3, 7, 14, 21, 30, 60, 100, 200, 365];
+export function premioRacha(dias) {
+  const logrado = [...HITOS].reverse().find((h) => dias >= h) ?? null;
+  const proximo = HITOS.find((h) => dias < h) ?? null;
+  return { logrado, proximo, faltan: proximo ? proximo - dias : 0 };
+}
+
+// Cargas de un día agrupadas por ejercicio, en el orden en que se cargaron.
+export function detalleDia(registros, ejercicios) {
+  const grupos = new Map();
+  for (const r of registros) {
+    if (!grupos.has(r.ejercicio_id)) {
+      grupos.set(r.ejercicio_id, { ejercicio: ejercicios.find((e) => e.id === r.ejercicio_id), cargas: [], rep: 0, seg: 0 });
+    }
+    const g = grupos.get(r.ejercicio_id);
+    g.cargas.push(r);
+    g.rep += r.repeticiones || 0;
+    g.seg += r.tiempo_seg || 0;
+  }
+  return [...grupos.values()];
+}

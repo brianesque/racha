@@ -26,6 +26,11 @@ ok(((await b.from('registros').select('*')).data ?? []).length === 0, 'B no ve r
 ok(((await b.from('dias').select('*')).data ?? []).length === 0, 'B no ve días de A');
 await b.from('registros').delete().eq('id', ins.data.id);
 ok(((await a.from('registros').select('*').eq('id', ins.data.id)).data ?? []).length === 1, 'B no puede borrar lo de A');
+await b.from('registros').update({ repeticiones: 1 }).eq('id', ins.data.id);
+ok((await a.from('registros').select('repeticiones').eq('id', ins.data.id).single()).data?.repeticiones === 40, 'B no puede editar lo de A');
+ok(!(await a.from('registros').update({ repeticiones: 45 }).eq('id', ins.data.id)).error, 'A corrige su carga');
+ok((await a.from('registros').select('repeticiones').eq('id', ins.data.id).single()).data?.repeticiones === 45, 'la corrección quedó guardada');
+await a.from('registros').update({ repeticiones: 40 }).eq('id', ins.data.id);
 ok((await a.from('registros').insert({ usuario_id: idB, fecha: '2026-12-15', ejercicio_id: 2, repeticiones: 1 })).error != null, 'A no puede cargar a nombre de B');
 ok(((await a.from('credenciales').select('*')).data ?? []).length === 0, 'contraseñas no visibles desde la app');
 ok(((await a.from('perfiles').select('*')).data ?? []).length === 1, 'A ve solo su perfil');

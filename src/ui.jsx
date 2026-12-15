@@ -1,11 +1,11 @@
 // Piezas visuales compartidas.
 
-export function Logo({ size = 28 }) {
+export function Logo({ size = 28, fondo = '#B93A0B', trazo = '#fff' }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="15" fill="#B93A0B" />
-      <path d="M18 34 L32 20 L46 34" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
-      <rect x="15" y="43" width="34" height="6" rx="3" fill="#fff" />
+      <rect width="64" height="64" rx="15" fill={fondo} />
+      <path d="M18 34 L32 20 L46 34" fill="none" stroke={trazo} stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="15" y="43" width="34" height="6" rx="3" fill={trazo} />
     </svg>
   );
 }
@@ -24,6 +24,9 @@ const trazos = {
   menos: <path d="M5 12h14" />,
   flecha: <path d="M5 12h14M13 6l6 6-6 6" />,
   volver: <path d="M19 12H5M11 18l-6-6 6-6" />,
+  abajo: <path d="M6 9l6 6 6-6" />,
+  lapiz: <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />,
+  medalla: <path d="M8 3h8l-2 6h-4zM12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 12.5l1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2L9 14.8l2-.3z" />,
 };
 
 export function Icono({ nombre, size = 22 }) {

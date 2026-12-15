@@ -101,3 +101,25 @@ test('valores inválidos', () => {
   assert.ok(filasDeCarga({ fecha: 'x', ejercicio: { id: 3, medida: 'Tiempo' }, series: 1, valor: '0', peso: '' }).error);
   assert.ok(filasDeCarga({ fecha: 'x', ejercicio: { id: 2, medida: 'Repeticiones' }, series: 1, valor: '10', peso: '-1' }).error);
 });
+
+import { premioRacha, detalleDia } from '../src/logic.js';
+test('premios de la racha', () => {
+  assert.deepEqual(premioRacha(0), { logrado: null, proximo: 3, faltan: 3 });
+  assert.deepEqual(premioRacha(2), { logrado: null, proximo: 3, faltan: 1 });
+  assert.deepEqual(premioRacha(7), { logrado: 7, proximo: 14, faltan: 7 });
+  assert.deepEqual(premioRacha(400), { logrado: 365, proximo: null, faltan: 0 });
+});
+test('detalle del día agrupa por ejercicio', () => {
+  const ej = [{ id: 2, nombre: 'Flexiones', medida: 'Repeticiones' }, { id: 3, nombre: 'Plancha', medida: 'Tiempo' }];
+  const regs = [
+    { id: 1, ejercicio_id: 2, repeticiones: 20, tiempo_seg: null },
+    { id: 2, ejercicio_id: 3, repeticiones: null, tiempo_seg: 60 },
+    { id: 3, ejercicio_id: 2, repeticiones: 15, tiempo_seg: null },
+  ];
+  const d = detalleDia(regs, ej);
+  assert.equal(d.length, 2);
+  assert.equal(d[0].ejercicio.nombre, 'Flexiones');
+  assert.equal(d[0].rep, 35);
+  assert.deepEqual(d[0].cargas.map((c) => c.id), [1, 3]);
+  assert.equal(d[1].seg, 60);
+});
