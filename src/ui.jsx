@@ -56,6 +56,17 @@ export function Chips({ opciones, valor, onCambio, etiqueta }) {
   );
 }
 
+// Botones pegados tipo interruptor (2 o 3 opciones), más discretos que los chips.
+export function Segmentado({ opciones, valor, onCambio, etiqueta }) {
+  return (
+    <div class="segmentado chico" role="group" aria-label={etiqueta}>
+      {opciones.map((o) => (
+        <button type="button" key={o.valor} class={valor === o.valor ? 'activo' : ''} aria-pressed={valor === o.valor} onClick={() => onCambio(o.valor)}>{o.texto}</button>
+      ))}
+    </div>
+  );
+}
+
 export function Semana({ dias }) {
   return (
     <ol class="semana" aria-label="Semana de domingo a sábado">

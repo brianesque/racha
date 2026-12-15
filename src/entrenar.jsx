@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Chips, Icono, Stepper } from './ui.jsx';
+import { Chips, Icono } from './ui.jsx';
 import { SelectorEjercicio } from './pantallas.jsx';
 import { formatoTiempo, hoyISO, parseTiempo, sumarDias, tipoProgramado } from './logic.js';
-import { fasesIntervalos, fasesRutina, gruposDeFecha, gruposRepetidos, pitidosDeFase, precargaDeCircuito, precargaDeFases } from './timer.js';
-import { callar, decir, mantenerPantalla, pitidoCorto, pitidoLargo, prepararAudio } from './sonido.js';
+import { avanzar, fasesIntervalos, fasesRutina, gruposDeFecha, gruposRepetidos, planCircuito, planSonidos, precargaDeCircuito, precargaDeFases } from './timer.js';
+import { agendar, cancelar, mantenerPantalla, prepararAudio, sonar } from './sonido.js';
 
 const ir = (ruta) => { location.hash = `#/${ruta}`; };
 export const NOTA_HOMBRO = 'Hombro: si duele, cortá ese ejercicio y seguí con el resto.';
@@ -11,14 +11,14 @@ export const NOTA_HOMBRO = 'Hombro: si duele, cortá ese ejercicio y seguí con 
 // Opciones del timer guardadas en el teléfono: la próxima vez arranca con lo último que usaste.
 const CLAVE_OPCIONES = 'racha-timer';
 function leerOpciones() {
-  const base = { modo: 'Tiempo', ejercicioId: 0, trabajo: 60, descanso: 30, rondas: 3, previa: 10, pitidos: true, mitad: true, voz: true, circuito: [], minutos: 15 };
+  const base = { modo: 'Tiempo', ejercicioId: 0, trabajo: 60, descanso: 30, rondas: 3, previa: 10, pitidos: true, mitad: true, circuito: [], minutos: 15 };
   try { return { ...base, ...JSON.parse(localStorage.getItem(CLAVE_OPCIONES) ?? '{}') }; } catch { return base; }
 }
 function guardarOpciones(o) { try { localStorage.setItem(CLAVE_OPCIONES, JSON.stringify(o)); } catch { /* sin almacenamiento */ } }
 
 // Lo que hiciste pasa a Registrar como "por guardar"; ahí se revisa y se guarda.
-function irARegistrar(items, nivel = null) {
-  try { sessionStorage.setItem('racha-precarga', JSON.stringify({ items, nivel })); } catch { /* nada */ }
+function irARegistrar(items, nivel) {
+  try { sessionStorage.setItem('racha-precarga', JSON.stringify({ items, tipo: 'Entrenamiento', nivel: nivel ?? 'Completa' })); } catch { /* nada */ }
   ir('registrar');
 }
 
@@ -28,6 +28,27 @@ const textoPaso = (d, p) => {
   const valor = p.tiempo_seg ? formatoTiempo(p.tiempo_seg) : `${p.repeticiones} rep`;
   return `${e?.nombre ?? '?'} · ${p.series > 1 ? `${p.series} × ` : ''}${valor}`;
 };
+const valorItem = (x) => (x.tiempo_seg ? formatoTiempo(x.tiempo_seg) : `${x.repeticiones}`);
+
+// Número con − y + que también se puede escribir a mano. vacio: texto cuando vale 0 (p. ej. "sin límite").
+function NumeroEditable({ etiqueta, valor, min, max, onCambio, unidad = '', vacio = '' }) {
+  const [texto, setTexto] = useState(valor || !vacio ? String(valor) : '');
+  useEffect(() => setTexto(valor || !vacio ? String(valor) : ''), [valor]);
+  const fijar = (v) => onCambio(Math.min(max, Math.max(min, v)));
+  return (
+    <div class="numero-editable">
+      <span class="mini">{etiqueta}</span>
+      <div class="caja-numero">
+        <button type="button" aria-label={`Menos ${etiqueta.toLowerCase()}`} disabled={valor <= min} onClick={() => fijar(valor - 1)}><Icono nombre="menos" /></button>
+        <input aria-label={etiqueta} inputMode="numeric" placeholder={vacio} value={texto}
+          onInput={(e) => setTexto(e.currentTarget.value.replace(/\D/g, ''))}
+          onBlur={() => { const n = texto === '' ? min : Number(texto); if (Number.isFinite(n)) fijar(n); setTexto(valor || !vacio ? String(valor) : ''); }} />
+        <span class="unidad">{unidad}</span>
+        <button type="button" aria-label={`Más ${etiqueta.toLowerCase()}`} disabled={valor >= max} onClick={() => fijar(valor + 1)}><Icono nombre="mas" /></button>
+      </div>
+    </div>
+  );
+}
 
 // ───────────── Pantalla Entrenar ─────────────
 export function Entrenar({ d, params }) {
@@ -51,21 +72,24 @@ export function Entrenar({ d, params }) {
   );
 }
 
-// Interruptores comunes: pitidos, aviso a mitad, voz y cuenta previa.
-function Opciones({ op, cambiar, conMitad = true }) {
+// Interruptores: pitidos, aviso a mitad y cuenta previa.
+function Opciones({ op, cambiar, conPrevia = true }) {
   const interruptor = (clave, texto) => (
-    <button type="button" class={`chip ${op[clave] ? 'activo-verde' : ''}`} aria-pressed={!!op[clave]} onClick={() => cambiar({ [clave]: !op[clave] })}>{texto}</button>
+    <button type="button" class={`chip ${op[clave] ? 'activo-verde' : ''}`} aria-pressed={!!op[clave]} onClick={() => cambiar({ [clave]: !op[clave] })}>
+      {op[clave] && <Icono nombre="ok" size={16} />} {texto}
+    </button>
   );
   return (
     <section class="tarjeta">
       <p class="rotulo">Avisos</p>
-      <div class="chips">
-        {interruptor('pitidos', 'Pitidos')}
-        {conMitad && interruptor('mitad', 'Aviso a mitad')}
-        {interruptor('voz', 'Voz')}
-      </div>
-      <p class="rotulo">Cuenta previa</p>
-      <Chips etiqueta="Cuenta previa" opciones={[{ valor: 0, texto: 'Sin cuenta' }, { valor: 5, texto: '5 s' }, { valor: 10, texto: '10 s' }]} valor={op.previa} onCambio={(v) => cambiar({ previa: v })} />
+      <div class="chips">{interruptor('pitidos', 'Pitidos')}{interruptor('mitad', 'Aviso a mitad')}</div>
+      <p class="nota">3-2-1 antes de cada cambio · pitido largo al empezar · doble grave a mitad del trabajo.</p>
+      {conPrevia && (
+        <>
+          <p class="rotulo">Cuenta previa</p>
+          <Chips etiqueta="Cuenta previa" opciones={[{ valor: 0, texto: 'Sin cuenta' }, { valor: 5, texto: '5 s' }, { valor: 10, texto: '10 s' }]} valor={op.previa} onCambio={(v) => cambiar({ previa: v })} />
+        </>
+      )}
     </section>
   );
 }
@@ -84,12 +108,11 @@ function CampoTiempo({ etiqueta, valor, onCambio }) {
 
 // ───────────── Modo Tiempo ─────────────
 function Intervalos({ d, op, cambiar }) {
-  const [sesion, setSesion] = useState(null); // { fases } mientras corre
-  const [fin, setFin] = useState(null);       // resultado al terminar
-  const deTiempo = [...d.ejercicios].filter((e) => e.medida === 'Tiempo').sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-  const ejercicio = deTiempo.find((e) => e.id === op.ejercicioId) ?? null;
+  const [sesion, setSesion] = useState(null);
+  const [fin, setFin] = useState(null);
+  const ejercicio = d.ejercicios.find((e) => e.id === op.ejercicioId) ?? null;
 
-  if (fin) return <Final fases={fin.fases} completadas={fin.completadas} onOtra={() => setFin(null)} />;
+  if (fin) return <Final fases={fin.fases} completadas={fin.completadas} ejercicio={ejercicio} onOtra={() => setFin(null)} />;
   if (sesion) {
     return <Reproductor fases={sesion.fases} op={op} titulo={ejercicio?.nombre ?? 'Intervalos'}
       onTerminar={(completadas) => { setSesion(null); setFin({ fases: sesion.fases, completadas }); }} />;
@@ -104,22 +127,17 @@ function Intervalos({ d, op, cambiar }) {
   return (
     <>
       <section class="tarjeta form">
-        <label>Ejercicio (opcional)
-          <select value={op.ejercicioId} onChange={(e) => cambiar({ ejercicioId: Number(e.currentTarget.value) })}>
-            <option value={0}>Sin ejercicio</option>
-            {deTiempo.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-          </select>
-        </label>
+        <SelectorEjercicio etiqueta="Ejercicio (opcional)" opcional ejercicios={d.ejercicios} valor={op.ejercicioId} onCambio={(id) => cambiar({ ejercicioId: id })} />
         <div class="fila">
           <CampoTiempo etiqueta="Trabajo (m:ss)" valor={op.trabajo} onCambio={(v) => cambiar({ trabajo: v })} />
           <CampoTiempo etiqueta="Descanso (m:ss)" valor={op.descanso} onCambio={(v) => cambiar({ descanso: v })} />
         </div>
-        <div class="grupo"><span class="mini">Rondas</span><Stepper etiqueta="Rondas" valor={op.rondas} min={1} max={20} onCambio={(v) => cambiar({ rondas: v })} /></div>
+        <NumeroEditable etiqueta="Rondas" valor={op.rondas} min={1} max={50} onCambio={(v) => cambiar({ rondas: v })} />
         <p class="sub">Total: {formatoTiempo(op.trabajo * op.rondas + op.descanso * (op.rondas - 1) + op.previa)}</p>
       </section>
       <Opciones op={op} cambiar={cambiar} />
       <button class="btn primario ancho grande-btn" onClick={empezar}>Empezar</button>
-      <button class="enlace centro-self" onClick={() => ir('registrar')}>Cargar sin cronómetro <Icono nombre="flecha" size={16} /></button>
+      <a class="enlace centro-self" href="#/registrar">Cargar sin cronómetro <Icono nombre="flecha" size={16} /></a>
     </>
   );
 }
@@ -143,8 +161,15 @@ function RutinaSeries({ d, op, cambiar, rutina }) {
         <div class="titulo-tarjeta"><h2>{rutina.nombre}</h2>{rutina.lugar && <span class="insignia">{rutina.lugar}</span>}</div>
         {rutina.descripcion && <p class="sub">{rutina.descripcion}</p>}
         {rutina.minutos && <p class="sub">Unos {rutina.minutos} minutos.</p>}
-        <ol class="pasos">
-          {rutina.pasos.map((p) => <li key={p.id}><span>{textoPaso(d, p)}</span>{p.descanso_seg > 0 && <small class="series">descanso {formatoTiempo(p.descanso_seg)}</small>}{p.nota && <small class="series">{p.nota}</small>}</li>)}
+        <ol class="lista-armada">
+          {rutina.pasos.map((p) => (
+            <li key={p.id}>
+              <span class="crece">{textoPaso(d, p)}
+                {p.descanso_seg > 0 && <small class="series">descanso {formatoTiempo(p.descanso_seg)}</small>}
+                {p.nota && <small class="series">{p.nota}</small>}
+              </span>
+            </li>
+          ))}
         </ol>
         <p class="nota-hombro">{NOTA_HOMBRO}</p>
         {repetidos.length > 0 && <p class="aviso-suave">Ayer ya trabajaste {repetidos.join(', ').toLowerCase()}. Si podés, elegí otra.</p>}
@@ -157,111 +182,95 @@ function RutinaSeries({ d, op, cambiar, rutina }) {
 }
 
 // ───────────── Reproductor de fases ─────────────
+// Corre por reloj: si salís de la app sigue avanzando y al volver se pone al día.
 const RADIO = 104;
 const CIRC = 2 * Math.PI * RADIO;
 const ROTULOS = { previa: 'PREPARATE', trabajo: 'TRABAJO', reps: 'TRABAJO', descanso: 'DESCANSO' };
 
 function describir(f) {
-  if (!f) return 'Terminás';
+  if (!f) return 'terminás';
   if (f.tipo === 'descanso') return `descanso de ${formatoTiempo(f.seg)}`;
   const nombre = f.ejercicio?.nombre ?? 'trabajo';
   return f.tipo === 'reps' ? `${nombre}, ${f.reps} rep` : `${nombre}, ${formatoTiempo(f.seg)}`;
 }
 
-function anunciar(f, op) {
-  if (!op.voz || !f) return;
-  if (f.tipo === 'previa') decir('Preparate');
-  else if (f.tipo === 'descanso') decir('Descanso');
-  else {
-    const serie = f.series > 1 ? `, serie ${f.serie} de ${f.series}` : '';
-    decir(`${f.ejercicio?.nombre ?? 'Trabajo'}${f.tipo === 'reps' ? `, ${f.reps}` : ''}${serie}`);
-  }
-}
-
 function Reproductor({ fases, op, titulo, nota, onTerminar }) {
-  const [i, setI] = useState(0);
-  const [restante, setRestante] = useState((fases[0]?.seg ?? 0) * 1000);
-  const [corriendo, setCorriendo] = useState(true);
-  const [porSalida, setPorSalida] = useState(false);
-  const finEn = useRef(Date.now() + (fases[0]?.seg ?? 0) * 1000);
-  const ultimoSeg = useRef(null);
-  const completadas = useRef(new Set());
-  const fase = fases[i];
-
-  function iniciar(k) {
-    if (k >= fases.length) { terminar(); return; }
-    const f = fases[k];
-    setI(k);
-    finEn.current = Date.now() + (f.seg ?? 0) * 1000;
-    ultimoSeg.current = f.seg ?? null;
-    setRestante((f.seg ?? 0) * 1000);
-    setCorriendo(true);
-    if (op.pitidos && k > 0) pitidoLargo();
-    anunciar(f, op);
+  const [, setTick] = useState(0);
+  const est = useRef(null);
+  if (!est.current) {
+    est.current = { i: 0, finEn: fases[0].seg ? Date.now() + fases[0].seg * 1000 : null, pausa: null, hechas: new Set(), terminado: false };
   }
-  function terminar() {
-    callar();
-    if (op.pitidos) pitidoLargo();
-    if (op.voz) decir('Terminaste. Bien ahí.');
-    onTerminar(new Set(completadas.current));
-  }
-  const completar = () => { completadas.current.add(i); iniciar(i + 1); };
+  const e = est.current;
+  const refrescar = () => setTick((t) => t + 1);
+  const programar = () => agendar(e.pausa != null ? [] : planSonidos(fases, e.i, e.finEn, op, Date.now()));
 
-  // Arranque: pantalla encendida y primer anuncio.
+  function cerrar(conSonido) {
+    e.terminado = true;
+    if (conSonido) { cancelar(); if (op.pitidos) sonar('fin'); }
+    onTerminar(new Set(e.hechas));
+  }
+  function irA(k) {
+    if (k >= fases.length) { cerrar(true); return; }
+    e.i = k;
+    e.pausa = null;
+    e.finEn = fases[k].seg ? Date.now() + fases[k].seg * 1000 : null;
+    if (op.pitidos && fases[k].tipo !== 'previa') sonar(fases[k].tipo === 'descanso' ? 'descanso' : 'trabajo');
+    programar();
+    refrescar();
+  }
+  function ponerseAlDia() {
+    if (e.pausa != null || e.terminado) return;
+    const r = avanzar(fases, e.i, e.finEn, Date.now());
+    r.hechas.forEach((h) => e.hechas.add(h));
+    e.i = r.i;
+    e.finEn = r.finEn;
+    if (r.terminado) { cerrar(false); return; } // el pitido de fin ya estaba agendado
+    refrescar();
+  }
+
   useEffect(() => {
     mantenerPantalla(true);
-    anunciar(fases[0], op);
-    return () => { mantenerPantalla(false); callar(); };
+    if (op.pitidos && fases[0].tipo !== 'previa') sonar('trabajo');
+    programar();
+    const t = setInterval(ponerseAlDia, 200);
+    const vis = () => {
+      if (document.visibilityState !== 'visible') return;
+      ponerseAlDia();
+      if (!e.terminado) { programar(); mantenerPantalla(true); }
+    };
+    document.addEventListener('visibilitychange', vis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', vis);
+      if (!e.terminado) cancelar();
+      mantenerPantalla(false);
+    };
   }, []);
 
-  // Cuenta regresiva por reloj (no por ticks), así no se atrasa.
-  useEffect(() => {
-    if (!corriendo || !fase?.seg) return;
-    const marcas = op.pitidos ? pitidosDeFase(fase, { mitad: op.mitad }) : [];
-    const t = setInterval(() => {
-      const r = finEn.current - Date.now();
-      if (r <= 0) { clearInterval(t); completar(); return; }
-      setRestante(r);
-      const s = Math.ceil(r / 1000);
-      if (s !== ultimoSeg.current) {
-        ultimoSeg.current = s;
-        if (marcas.includes(s)) pitidoCorto();
-      }
-    }, 100);
-    return () => clearInterval(t);
-  }, [i, corriendo]);
-
-  // Si salís de la app, se pausa; al volver, se pide de nuevo la pantalla encendida.
-  useEffect(() => {
-    const f = () => {
-      if (document.visibilityState === 'hidden') { pausar(true); }
-      else mantenerPantalla(true);
-    };
-    document.addEventListener('visibilitychange', f);
-    return () => document.removeEventListener('visibilitychange', f);
-  });
-
-  function pausar(salida = false) {
-    if (!corriendo) return;
-    setCorriendo(false);
-    setRestante(Math.max(0, finEn.current - Date.now()));
-    setPorSalida(salida);
-    callar();
+  function pausar() {
+    if (e.pausa != null || e.finEn == null) return;
+    e.pausa = Math.max(0, e.finEn - Date.now());
+    cancelar();
+    refrescar();
   }
   function seguir() {
-    finEn.current = Date.now() + restante;
-    setCorriendo(true);
-    setPorSalida(false);
+    e.finEn = Date.now() + e.pausa;
+    e.pausa = null;
+    programar();
+    refrescar();
   }
 
-  const seg = fase?.seg ?? 0;
+  const fase = fases[e.i];
+  if (!fase) return null;
+  const seg = fase.seg ?? 0;
+  const restante = e.pausa ?? Math.max(0, (e.finEn ?? 0) - Date.now());
   const fraccion = seg ? Math.min(1, Math.max(0, restante / (seg * 1000))) : 1;
-  const ronda = fase?.ronda ? `Ronda ${fase.ronda} de ${fase.rondas}` : fase?.series ? `Serie ${fase.serie} de ${fase.series}` : '';
-  const sig = fases[i + 1];
+  const ronda = fase.ronda ? `Ronda ${fase.ronda} de ${fase.rondas}` : fase.series ? `Serie ${fase.serie} de ${fase.series}` : '';
+  const pausado = e.pausa != null;
 
   return (
     <div class="reproductor">
-      <p class="sub centro">{titulo} · paso {i + 1} de {fases.length}</p>
+      <p class="sub centro">{titulo} · paso {e.i + 1} de {fases.length}</p>
       <span class={`pastilla ${fase.tipo}`}>{ROTULOS[fase.tipo]}</span>
       <h2 class="nombre-fase">{fase.tipo === 'descanso' ? 'Descanso' : fase.tipo === 'previa' ? 'Arrancamos' : fase.ejercicio?.nombre ?? 'Trabajo'}</h2>
 
@@ -269,7 +278,7 @@ function Reproductor({ fases, op, titulo, nota, onTerminar }) {
         <div class="reps-grande">
           <span class="numero-fase">{fase.reps}</span>
           <span class="sub">repeticiones</span>
-          <button class="btn primario grande-btn" onClick={completar}><Icono nombre="ok" /> Listo</button>
+          <button class="btn primario grande-btn ancho-medio" onClick={() => { e.hechas.add(e.i); irA(e.i + 1); }}><Icono nombre="ok" /> Listo</button>
         </div>
       ) : (
         <div class="anillo">
@@ -279,41 +288,47 @@ function Reproductor({ fases, op, titulo, nota, onTerminar }) {
               stroke-dasharray={CIRC} stroke-dashoffset={CIRC * fraccion} transform="rotate(-90 120 120)" />
           </svg>
           <div class="anillo-centro">
-            <span class="numero-fase" aria-live="off">{formatoTiempo(Math.ceil(restante / 1000))}</span>
-            <span class="sub">de {formatoTiempo(seg)}</span>
+            <span class="numero-fase">{formatoTiempo(Math.ceil(restante / 1000))}</span>
+            <span class="sub">{pausado ? 'en pausa' : `de ${formatoTiempo(seg)}`}</span>
           </div>
         </div>
       )}
 
-      <p class="centro">{ronda}{ronda ? ' · ' : ''}Sigue: {describir(sig)}</p>
-      {porSalida && !corriendo && <p class="aviso-suave centro">Pausado porque saliste de la app.</p>}
+      <p class="centro">{ronda}{ronda ? ' · ' : ''}Sigue: {describir(fases[e.i + 1])}</p>
 
       <div class="controles">
-        <button class="redondo" aria-label="Reiniciar este paso" onClick={() => iniciar(i)}><Icono nombre="actualizar" /></button>
-        {fase.tipo !== 'reps' && (corriendo
-          ? <button class="redondo principal" aria-label="Pausar" onClick={() => pausar()}><Icono nombre="pausa" size={30} /></button>
-          : <button class="redondo principal" aria-label="Seguir" onClick={seguir}><Icono nombre="play" size={30} /></button>)}
-        <button class="redondo" aria-label="Saltar al siguiente" onClick={() => iniciar(i + 1)}><Icono nombre="saltar" /></button>
+        <button class="redondo" aria-label="Reiniciar este paso" onClick={() => irA(e.i)}><Icono nombre="actualizar" /></button>
+        {fase.tipo !== 'reps' && (pausado
+          ? <button class="redondo principal" aria-label="Seguir" onClick={seguir}><Icono nombre="play" size={30} /></button>
+          : <button class="redondo principal" aria-label="Pausar" onClick={pausar}><Icono nombre="pausa" size={30} /></button>)}
+        <button class="redondo" aria-label="Saltar al siguiente" onClick={() => irA(e.i + 1)}><Icono nombre="saltar" /></button>
       </div>
       {nota && <p class="nota-hombro">{nota}</p>}
-      <button class="enlace centro-self" onClick={terminar}>Terminar acá</button>
+      <button class="btn secundario" onClick={() => cerrar(false)}>Terminar acá</button>
     </div>
   );
 }
 
 // ───────────── Al terminar ─────────────
-function Final({ fases, completadas, nivel = null, onOtra }) {
-  const items = precargaDeFases(fases, completadas);
+function Final({ fases, completadas, nivel = null, ejercicio = null, onOtra }) {
+  const [reps, setReps] = useState('');
+  const pideReps = ejercicio?.medida === 'Repeticiones';
+  const items = precargaDeFases(fases, completadas, pideReps ? Number(reps) : null);
   const hechas = fases.filter((f, i) => completadas.has(i) && (f.tipo === 'trabajo' || f.tipo === 'reps')).length;
   const total = fases.filter((f) => f.tipo === 'trabajo' || f.tipo === 'reps').length;
   return (
     <section class="tarjeta final">
       <h2>¡Listo!</h2>
       <p class="sub">Completaste {hechas} de {total} {total === 1 ? 'serie' : 'series'}.</p>
+      {pideReps && hechas > 0 && (
+        <label>¿Cuántas {ejercicio.nombre.toLowerCase()} hiciste por ronda?
+          <input inputMode="numeric" placeholder="10" value={reps} onInput={(ev) => setReps(ev.currentTarget.value.replace(/\D/g, ''))} />
+        </label>
+      )}
       {items.length > 0
         ? <button class="btn primario ancho" onClick={() => irARegistrar(items, nivel)}>Pasar a Registrar</button>
-        : <button class="btn primario ancho" onClick={() => ir('registrar')}>Cargar lo que hice</button>}
-      <p class="nota">{items.length > 0 ? 'Queda listo para revisar. Se guarda recién cuando tocás Guardar.' : 'No elegiste ejercicio, así que no hay nada para precargar.'}</p>
+        : <button class="btn primario ancho" disabled={pideReps && hechas > 0} onClick={() => ir('registrar')}>Cargar lo que hice</button>}
+      <p class="nota">{items.length > 0 ? 'Queda listo para revisar. Se guarda recién cuando tocás Guardar.' : pideReps && hechas > 0 ? 'Poné las repeticiones para pasarlas a Registrar.' : 'No elegiste ejercicio, así que no hay nada para precargar.'}</p>
       <button class="btn ancho" onClick={onOtra}>Otra vez</button>
     </section>
   );
@@ -322,82 +337,93 @@ function Final({ fases, completadas, nivel = null, onOtra }) {
 // ───────────── Rondas (circuito, ej. 5-10-15) ─────────────
 function Circuito({ d, op, cambiar, rutina = null }) {
   const [items, setItems] = useState(() => rutina
-    ? rutina.pasos.filter((p) => p.repeticiones).map((p) => ({ ejercicio_id: p.ejercicio_id, repeticiones: p.repeticiones }))
+    ? rutina.pasos.map((p) => ({ ejercicio_id: p.ejercicio_id, repeticiones: p.repeticiones ?? null, tiempo_seg: p.repeticiones ? null : p.tiempo_seg }))
     : op.circuito);
   const [minutos, setMinutos] = useState(rutina?.minutos ?? op.minutos);
-  const [nuevoId, setNuevoId] = useState(d.ejercicios.find((e) => e.medida === 'Repeticiones')?.id ?? 0);
-  const [nuevasReps, setNuevasReps] = useState('');
+  const [ejId, setEjId] = useState(EJ_INICIAL(d));
+  const [valor, setValor] = useState('');
+  const [editando, setEditando] = useState(null); // índice del ítem que se corrige
+  const [error, setError] = useState('');
   const [estado, setEstado] = useState('config'); // config | corriendo | fin
   const [rondas, setRondas] = useState(0);
-  const [corriendo, setCorriendo] = useState(false);
-  const [ms, setMs] = useState(0);         // transcurrido
-  const inicio = useRef(0);
-  const acumulado = useRef(0);
-  const avisoFin = useRef(false);
+  const [, setTick] = useState(0);
+  const reloj = useRef({ inicio: 0, acumulado: 0, corriendo: false });
   const limite = minutos * 60 * 1000;
+  const ej = d.ejercicios.find((e) => e.id === ejId);
+  const esTiempo = ej?.medida === 'Tiempo';
 
   const guardarItems = (n) => { setItems(n); if (!rutina) cambiar({ circuito: n }); };
   const cambiarMinutos = (m) => { setMinutos(m); if (!rutina) cambiar({ minutos: m }); };
-
-  useEffect(() => {
-    if (!corriendo) return;
-    const t = setInterval(() => {
-      const total = acumulado.current + (Date.now() - inicio.current);
-      setMs(total);
-      if (limite && total >= limite && !avisoFin.current) {
-        avisoFin.current = true;
-        if (op.pitidos) { pitidoLargo(); setTimeout(pitidoLargo, 600); }
-        if (op.voz) decir('Tiempo. Terminá la ronda y cortá.');
-      }
-    }, 200);
-    return () => clearInterval(t);
-  }, [corriendo]);
+  const transcurrido = () => reloj.current.acumulado + (reloj.current.corriendo ? Date.now() - reloj.current.inicio : 0);
+  const programar = () => agendar(reloj.current.corriendo ? planCircuito(Date.now() - transcurrido(), limite, op, Date.now()) : []);
 
   useEffect(() => {
     if (estado !== 'corriendo') return;
     mantenerPantalla(true);
-    const f = () => { if (document.visibilityState === 'hidden') pausar(); else mantenerPantalla(true); };
-    document.addEventListener('visibilitychange', f);
-    return () => { document.removeEventListener('visibilitychange', f); mantenerPantalla(false); };
+    const t = setInterval(() => setTick((x) => x + 1), 250);
+    const vis = () => { if (document.visibilityState === 'visible') { programar(); mantenerPantalla(true); setTick((x) => x + 1); } };
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); cancelar(); mantenerPantalla(false); };
   }, [estado]);
 
   function empezar() {
     if (!items.length) return;
     prepararAudio();
-    setRondas(0); setMs(0); acumulado.current = 0; avisoFin.current = false;
-    inicio.current = Date.now();
-    setCorriendo(true); setEstado('corriendo');
-    if (op.voz) decir(`Vamos. ${items.map((x) => `${x.repeticiones} ${nombreEj(d, x.ejercicio_id)}`).join(', ')}`);
+    reloj.current = { inicio: Date.now(), acumulado: 0, corriendo: true };
+    setRondas(0);
+    setEstado('corriendo');
+    if (op.pitidos) sonar('trabajo');
+    programar();
   }
-  function pausar() { setCorriendo((c) => { if (c) acumulado.current += Date.now() - inicio.current; return false; }); }
-  function seguir() { inicio.current = Date.now(); setCorriendo(true); }
-  function sumarRonda() {
-    const n = rondas + 1;
-    setRondas(n);
-    if (op.pitidos) pitidoCorto();
-    if (op.voz) decir(`Ronda ${n}`);
+  function pausar() {
+    const r = reloj.current;
+    if (!r.corriendo) return;
+    r.acumulado += Date.now() - r.inicio; r.corriendo = false;
+    cancelar(); setTick((x) => x + 1);
   }
-  function terminar() { pausar(); setEstado('fin'); callar(); }
+  function seguir() {
+    const r = reloj.current;
+    r.inicio = Date.now(); r.corriendo = true;
+    programar(); setTick((x) => x + 1);
+  }
+  function sumarRonda() { setRondas(rondas + 1); if (op.pitidos) sonar('ronda'); }
+  function terminar() { pausar(); setEstado('fin'); }
 
-  function agregar(e) {
+  function guardarItem(e) {
     e.preventDefault();
-    const r = Number(nuevasReps);
-    if (!nuevoId || !Number.isInteger(r) || r <= 0) return;
-    guardarItems([...items, { ejercicio_id: nuevoId, repeticiones: r }]);
-    setNuevasReps('');
+    setError('');
+    if (!ej) return;
+    let item;
+    if (esTiempo) {
+      const s = parseTiempo(valor);
+      if (!s || s <= 0) return setError('Tiempo inválido (ej. 0:30 o 30)');
+      item = { ejercicio_id: ej.id, tiempo_seg: s, repeticiones: null };
+    } else {
+      const r = Number(valor);
+      if (!Number.isInteger(r) || r <= 0) return setError('Repeticiones inválidas');
+      item = { ejercicio_id: ej.id, repeticiones: r, tiempo_seg: null };
+    }
+    guardarItems(editando == null ? [...items, item] : items.map((x, k) => (k === editando ? item : x)));
+    setValor(''); setEditando(null);
   }
+  function editar(k) {
+    const x = items[k];
+    setEditando(k); setEjId(x.ejercicio_id); setValor(valorItem(x)); setError('');
+  }
+  function cancelarEdicion() { setEditando(null); setValor(''); setError(''); }
 
   if (estado === 'fin') {
+    const ms = transcurrido();
     const pre = precargaDeCircuito(items, rondas);
     return (
       <section class="tarjeta final">
         <h2>¡Listo!</h2>
         <p class="sub">{rondas} {rondas === 1 ? 'ronda' : 'rondas'} en {formatoTiempo(Math.round(ms / 1000))}.</p>
         <ul class="totales">
-          {pre.map((x) => <li key={x.ejercicio_id}><span>{nombreEj(d, x.ejercicio_id)}</span><strong>{x.filas[0].repeticiones} rep</strong></li>)}
+          {pre.map((x) => <li key={x.ejercicio_id}><span>{nombreEj(d, x.ejercicio_id)}</span><strong>{x.filas[0].repeticiones ? `${x.filas[0].repeticiones} rep` : formatoTiempo(x.filas[0].tiempo_seg)}</strong></li>)}
         </ul>
         {pre.length > 0
-          ? <button class="btn primario ancho" onClick={() => irARegistrar(pre, rutina?.nivel ?? null)}>Pasar a Registrar</button>
+          ? <button class="btn primario ancho" onClick={() => irARegistrar(pre, rutina?.nivel)}>Pasar a Registrar</button>
           : <p class="nota">Sin rondas completas, no hay nada para precargar.</p>}
         <button class="btn ancho" onClick={() => setEstado('config')}>Otra vez</button>
       </section>
@@ -405,14 +431,16 @@ function Circuito({ d, op, cambiar, rutina = null }) {
   }
 
   if (estado === 'corriendo') {
+    const ms = transcurrido();
     const mostrar = limite ? Math.max(0, limite - ms) : ms;
+    const corriendo = reloj.current.corriendo;
     return (
       <div class="reproductor">
-        <p class="sub centro">{rutina?.nombre ?? 'Circuito'} · {limite ? 'quedan' : 'llevás'}</p>
+        <p class="sub centro">{rutina?.nombre ?? 'Circuito'} · {!corriendo ? 'en pausa' : limite ? 'quedan' : 'llevás'}</p>
         <span class="numero-fase reloj">{formatoTiempo(Math.ceil(mostrar / 1000))}</span>
         {limite > 0 && ms >= limite && <p class="aviso-suave centro">Se cumplió el tiempo. Terminá la ronda y cortá.</p>}
         <ul class="circuito">
-          {items.map((x, k) => <li key={k}><strong>{x.repeticiones}</strong> {nombreEj(d, x.ejercicio_id)}</li>)}
+          {items.map((x, k) => <li key={k}><strong>{valorItem(x)}</strong> {nombreEj(d, x.ejercicio_id)}</li>)}
         </ul>
         <div class="contador-rondas">
           <button class="redondo" aria-label="Restar una ronda" disabled={rondas === 0} onClick={() => setRondas(rondas - 1)}><Icono nombre="menos" /></button>
@@ -426,7 +454,7 @@ function Circuito({ d, op, cambiar, rutina = null }) {
             : <button class="redondo principal" aria-label="Seguir" onClick={seguir}><Icono nombre="play" size={30} /></button>}
         </div>
         {rutina && <p class="nota-hombro">{NOTA_HOMBRO}</p>}
-        <button class="enlace centro-self" onClick={terminar}>Terminar</button>
+        <button class="btn secundario" onClick={terminar}>Terminar</button>
       </div>
     );
   }
@@ -436,33 +464,45 @@ function Circuito({ d, op, cambiar, rutina = null }) {
       <section class="tarjeta form">
         {rutina ? <h2>{rutina.nombre}</h2> : <p class="rotulo">Circuito por rondas</p>}
         <p class="sub">Hacés la lista entera, tocás "Terminé una ronda" y volvés a empezar.</p>
-        {items.length === 0 ? <p class="sub">Agregá los ejercicios del circuito, por ejemplo 5 dominadas, 10 flexiones, 15 sentadillas.</p> : (
-          <ul class="lista">
-            {items.map((x, k) => (
-              <li key={k}>
-                <span><strong>{x.repeticiones}</strong> {nombreEj(d, x.ejercicio_id)}</span>
-                <button class="icono" aria-label={`Quitar ${nombreEj(d, x.ejercicio_id)}`} onClick={() => guardarItems(items.filter((_, j) => j !== k))}><Icono nombre="cerrar" size={18} /></button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form class="form" onSubmit={agregar}>
-          <SelectorEjercicio ejercicios={d.ejercicios.filter((e) => e.medida === 'Repeticiones')} valor={nuevoId} onCambio={setNuevoId} />
-          <div class="fila">
-            <label class="crece">Repeticiones por ronda<input inputMode="numeric" placeholder="10" value={nuevasReps} onInput={(e) => setNuevasReps(e.currentTarget.value)} /></label>
-            <button class="btn">Agregar</button>
+
+        <div class="armado">
+          <p class="rotulo">Tu circuito ({items.length})</p>
+          {items.length === 0 ? <p class="sub">Todavía vacío. Agregá los ejercicios abajo, por ejemplo 5 dominadas, 10 flexiones, 15 sentadillas.</p> : (
+            <ol class="lista-armada">
+              {items.map((x, k) => (
+                <li key={k} class={editando === k ? 'editando' : ''}>
+                  <span class="crece"><strong>{valorItem(x)}</strong> {nombreEj(d, x.ejercicio_id)}</span>
+                  <button type="button" class="icono" aria-label={`Corregir ${nombreEj(d, x.ejercicio_id)}`} onClick={() => editar(k)}><Icono nombre="lapiz" size={18} /></button>
+                  <button type="button" class="icono" aria-label={`Quitar ${nombreEj(d, x.ejercicio_id)}`} onClick={() => { guardarItems(items.filter((_, j) => j !== k)); if (editando === k) cancelarEdicion(); }}><Icono nombre="borrar" size={18} /></button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+
+        <form class="form" onSubmit={guardarItem}>
+          <p class="rotulo">{editando == null ? 'Agregar al circuito' : `Corrigiendo el ${editando + 1}`}</p>
+          <SelectorEjercicio ejercicios={d.ejercicios} valor={ejId} onCambio={(id) => { setEjId(id); setValor(''); }} />
+          <label>{esTiempo ? 'Tiempo por ronda (m:ss)' : 'Repeticiones por ronda'}
+            <input inputMode="numeric" placeholder={esTiempo ? '0:30' : '10'} value={valor} onInput={(e) => setValor(e.currentTarget.value)} />
+          </label>
+          {error && <p class="error" role="alert">{error}</p>}
+          <div class="acciones">
+            {editando != null && <button type="button" class="btn" onClick={cancelarEdicion}>Cancelar</button>}
+            <button class="btn secundario" style={editando == null ? 'grid-column: 1 / -1' : ''}><Icono nombre={editando == null ? 'mas' : 'ok'} size={18} /> {editando == null ? 'Agregar' : 'Guardar cambio'}</button>
           </div>
         </form>
-        <div class="grupo"><span class="mini">Tiempo límite</span>
-          <Stepper etiqueta="Minutos" valor={minutos} min={0} max={60} onCambio={cambiarMinutos} sufijo={minutos ? ' min' : ' (sin límite)'} />
-        </div>
+
+        <NumeroEditable etiqueta="Tiempo límite" unidad="min" vacio="Sin límite" valor={minutos} min={0} max={120} onCambio={cambiarMinutos} />
+        <p class="nota">{minutos ? `Avisa a mitad y al cumplirse los ${minutos} minutos.` : 'Sin límite: el reloj cuenta hacia arriba.'}</p>
       </section>
-      <Opciones op={op} cambiar={cambiar} conMitad={false} />
+      <Opciones op={op} cambiar={cambiar} conPrevia={false} />
       <button class="btn primario ancho grande-btn" disabled={!items.length} onClick={empezar}>Empezar</button>
-      <button class="enlace centro-self" onClick={() => ir('registrar')}>Cargar sin cronómetro <Icono nombre="flecha" size={16} /></button>
+      <a class="enlace centro-self" href="#/registrar">Cargar sin cronómetro <Icono nombre="flecha" size={16} /></a>
     </>
   );
 }
+const EJ_INICIAL = (d) => [...d.ejercicios].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))[0]?.id ?? 0;
 
 // ───────────── Rutinas (biblioteca) ─────────────
 export function rutinasParaHoy(d, fecha = hoyISO()) {

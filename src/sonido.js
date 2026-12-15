@@ -1,65 +1,83 @@
-// Pitidos, voz y pantalla encendida para el timer. Todo con detección: si el navegador no lo tiene, no hace nada.
-// En iPhone el audio y la voz solo arrancan después de un toque: por eso prepararAudio() se llama desde "Empezar".
+// Pitidos y pantalla encendida para el timer. Sin voz: en iPhone la voz cortaba el audio de la página.
+// Los pitidos se agendan de antemano en el reloj del audio (no con temporizadores de JavaScript),
+// así suenan a tiempo aunque la página se trabe y, si iOS lo permite, también en segundo plano.
 
 let ctx = null;
+let agendados = [];
 
 export function prepararAudio() {
   try {
-    // Safari 17+: "playback" pide que suene aunque el iPhone esté en silencio. A verificar en el teléfono.
     if (navigator.audioSession) navigator.audioSession.type = 'playback';
   } catch { /* no disponible */ }
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC && !ctx) ctx = new AC();
-    if (ctx?.state === 'suspended') ctx.resume();
-    pitar({ volumen: 0.0001, duracion: 0.01 }); // desbloquea el audio dentro del toque
+    despertar();
+    // Un sonido mudo dentro del toque desbloquea el audio en iOS.
+    tono(ctx.currentTime, 440, 0.02, 0.0001);
   } catch { ctx = null; }
-  try {
-    if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(''));
-  } catch { /* sin voz */ }
 }
 
-export function pitar({ frecuencia = 880, duracion = 0.15, volumen = 0.5 } = {}) {
+function despertar() {
+  try { if (ctx && ctx.state !== 'running') ctx.resume(); } catch { /* nada */ }
+}
+
+function tono(t, frecuencia, duracion, volumen = 0.6, forma = 'sine') {
+  if (!ctx) return null;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = forma;
+  o.frequency.value = frecuencia;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(volumen, 0.0002), t + 0.01);
+  g.gain.setValueAtTime(Math.max(volumen, 0.0002), t + duracion * 0.7);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + duracion);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + duracion + 0.05);
+  return o;
+}
+
+// Cada sonido es una lista de tonos [desfase, frecuencia, duración, forma].
+const SONIDOS = {
+  cuenta: [[0, 880, 0.13]],                                     // 3-2-1: corto y agudo
+  trabajo: [[0, 1320, 0.5]],                                    // empieza el trabajo: largo y más agudo
+  descanso: [[0, 660, 0.5]],                                    // empieza el descanso: largo y más grave
+  mitad: [[0, 440, 0.12, 'triangle'], [0.18, 440, 0.12, 'triangle']], // mitad: doble, grave
+  fin: [[0, 1320, 0.25], [0.35, 1320, 0.25], [0.7, 1760, 0.6]], // terminaste
+  ronda: [[0, 990, 0.1]],
+};
+
+function sonarEn(t, nombre, lista) {
+  for (const [d, f, dur, forma] of SONIDOS[nombre] ?? []) {
+    const o = tono(t + d, f, dur, 0.6, forma);
+    if (o && lista) lista.push(o);
+  }
+}
+
+// plan: [{ en: hora en ms (Date.now), sonido }]. Reemplaza lo agendado antes.
+export function agendar(plan) {
+  cancelar();
   if (!ctx) return;
-  try {
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'sine';
-    o.frequency.value = frecuencia;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(volumen, 0.0002), t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + duracion);
-    o.connect(g).connect(ctx.destination);
-    o.start(t);
-    o.stop(t + duracion + 0.05);
-  } catch { /* nada */ }
+  despertar();
+  const ahora = Date.now();
+  const base = ctx.currentTime + 0.02;
+  for (const x of plan) {
+    const t = base + (x.en - ahora) / 1000;
+    if (t < base - 0.05) continue;
+    sonarEn(Math.max(t, base), x.sonido, agendados);
+  }
 }
 
-export const pitidoCorto = () => pitar({ frecuencia: 880, duracion: 0.12 });
-export const pitidoLargo = () => pitar({ frecuencia: 1320, duracion: 0.45 });
-
-let vozEs = null;
-function buscarVoz() {
-  const voces = speechSynthesis.getVoices();
-  vozEs = voces.find((v) => v.lang === 'es-AR') ?? voces.find((v) => v.lang?.startsWith('es')) ?? null;
+export function cancelar() {
+  for (const o of agendados) { try { o.stop(); } catch { /* ya sonó */ } }
+  agendados = [];
 }
 
-export function decir(texto) {
-  if (!('speechSynthesis' in window) || !texto) return;
-  try {
-    if (!vozEs) buscarVoz();
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(texto);
-    u.lang = vozEs?.lang ?? 'es-ES';
-    if (vozEs) u.voice = vozEs;
-    u.rate = 1.05;
-    speechSynthesis.speak(u);
-  } catch { /* sin voz */ }
-}
-
-export function callar() {
-  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch { /* nada */ }
+export function sonar(nombre) {
+  if (!ctx) return;
+  despertar();
+  sonarEn(ctx.currentTime + 0.02, nombre, null);
 }
 
 // Pantalla encendida mientras corre el timer (Wake Lock). Se pierde al salir de la app: se pide de nuevo al volver.
@@ -74,4 +92,3 @@ export async function mantenerPantalla(encendida) {
     }
   } catch { bloqueo = null; }
 }
-export const hayBloqueoPantalla = () => 'wakeLock' in navigator;

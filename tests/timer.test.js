@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fasesIntervalos, fasesRutina, gruposDeFecha, gruposRepetidos, pitidosDeFase, precargaDeCircuito, precargaDeFases } from '../src/timer.js';
+import { avanzar, fasesIntervalos, fasesRutina, gruposDeFecha, gruposRepetidos, planCircuito, planSonidos, precargaDeCircuito, precargaDeFases } from '../src/timer.js';
 
 const EJS = [
   { id: 2, nombre: 'Flexiones', medida: 'Repeticiones', grupo_muscular: 'Pecho y brazos' },
@@ -59,9 +59,40 @@ test('grupo muscular repetido con ayer', () => {
   assert.deepEqual(gruposRepetidos({ pasos: [{ ejercicio_id: 3 }] }, EJS, ayer), []);
 });
 
-test('pitidos: últimos 3 segundos y mitad del trabajo', () => {
-  assert.deepEqual(pitidosDeFase({ tipo: 'trabajo', seg: 60 }).sort((a, b) => a - b), [1, 2, 3, 30]);
-  assert.deepEqual(pitidosDeFase({ tipo: 'descanso', seg: 30 }).sort((a, b) => a - b), [1, 2, 3]);
-  assert.deepEqual(pitidosDeFase({ tipo: 'trabajo', seg: 60 }, { mitad: false }).sort((a, b) => a - b), [1, 2, 3]);
-  assert.deepEqual(pitidosDeFase({ tipo: 'reps', reps: 10 }), []);
+test('avanzar: alcanza el presente saltando fases con tiempo', () => {
+  const f = fasesIntervalos({ trabajo: 60, descanso: 30, rondas: 3 }); // T D T D T
+  assert.deepEqual(avanzar(f, 0, 60000, 59000), { i: 0, finEn: 60000, hechas: [], terminado: false });
+  // 100 s después de empezar: terminó trabajo 1 (60) y está en el descanso que termina a los 90 → ya en trabajo 2
+  assert.deepEqual(avanzar(f, 0, 60000, 100000), { i: 2, finEn: 150000, hechas: [0, 1], terminado: false });
+  assert.equal(avanzar(f, 0, 60000, 999999).terminado, true);
+  const r = fasesRutina([{ ejercicio_id: 3, series: 1, tiempo_seg: 10, descanso_seg: 5 }, { ejercicio_id: 2, series: 1, repeticiones: 5, descanso_seg: 0 }], EJS);
+  assert.deepEqual(avanzar(r, 0, 10000, 60000), { i: 2, finEn: null, hechas: [0, 1], terminado: false }); // frena en repeticiones
+});
+
+test('plan de sonidos: 3-2-1, mitad distinta y cambio de fase', () => {
+  const f = fasesIntervalos({ trabajo: 60, descanso: 30, rondas: 2 }); // T D T
+  const p = planSonidos(f, 0, 60000);
+  const de = (n) => p.filter((x) => x.sonido === n).map((x) => x.en);
+  assert.deepEqual(de('mitad'), [30000, 120000]);
+  assert.deepEqual(de('descanso'), [60000]);
+  assert.deepEqual(de('trabajo'), [90000]);
+  assert.deepEqual(de('fin'), [150000]);
+  assert.deepEqual(de('cuenta').slice(0, 3), [57000, 58000, 59000]);
+  assert.deepEqual(planSonidos(f, 0, 60000, { mitad: false }).filter((x) => x.sonido === 'mitad'), []);
+  assert.deepEqual(planSonidos(f, 0, 60000, { pitidos: false }), []);
+  // lo pasado no se agenda
+  assert.ok(planSonidos(f, 0, 60000, {}, 61000).every((x) => x.en >= 60950));
+});
+
+test('plan del circuito con límite', () => {
+  const p = planCircuito(0, 600000);
+  assert.deepEqual(p.map((x) => x.sonido), ['mitad', 'cuenta', 'cuenta', 'cuenta', 'fin']);
+  assert.deepEqual(planCircuito(0, 0), []);
+});
+
+test('precarga: ejercicio de repeticiones hecho por tiempo usa las reps por ronda', () => {
+  const f = fasesIntervalos({ trabajo: 60, descanso: 30, rondas: 2, ejercicio: EJS[0] });
+  assert.deepEqual(precargaDeFases(f, new Set([0, 2])), []);
+  assert.deepEqual(precargaDeFases(f, new Set([0, 2]), 15)[0].filas.map((x) => x.repeticiones), [15, 15]);
+  assert.deepEqual(precargaDeCircuito([{ ejercicio_id: 3, tiempo_seg: 30 }], 3)[0].filas[0].tiempo_seg, 90);
 });

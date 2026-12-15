@@ -31,12 +31,19 @@ export function fasesRutina(pasos, ejercicios, previa = 0) {
 }
 
 // De las fases completadas (índices), arma la precarga de Registrar agrupada por ejercicio.
-export function precargaDeFases(fases, completadas) {
+// repsPorRonda: para un ejercicio de repeticiones hecho por tiempo (modo Tiempo), cuántas hiciste en cada ronda.
+export function precargaDeFases(fases, completadas, repsPorRonda = null) {
   const grupos = new Map();
   fases.forEach((f, i) => {
     if (!completadas.has(i) || !f.ejercicio || (f.tipo !== 'trabajo' && f.tipo !== 'reps')) return;
+    let fila;
+    if (f.tipo === 'reps') fila = { repeticiones: f.reps, tiempo_seg: null };
+    else if (f.ejercicio.medida === 'Repeticiones') {
+      if (!(repsPorRonda > 0)) return;
+      fila = { repeticiones: repsPorRonda, tiempo_seg: null };
+    } else fila = { tiempo_seg: f.seg, repeticiones: null };
     if (!grupos.has(f.ejercicio.id)) grupos.set(f.ejercicio.id, []);
-    grupos.get(f.ejercicio.id).push(f.tipo === 'trabajo' ? { tiempo_seg: f.seg, repeticiones: null } : { repeticiones: f.reps, tiempo_seg: null });
+    grupos.get(f.ejercicio.id).push(fila);
   });
   return [...grupos.entries()].map(([ejercicio_id, filas]) => ({
     ejercicio_id,
@@ -45,12 +52,17 @@ export function precargaDeFases(fases, completadas) {
   }));
 }
 
-// Circuito por rondas (ej. 5-10-15): cada ejercicio suma repeticiones × rondas completas.
+// Circuito por rondas (ej. 5-10-15): cada ejercicio suma su cantidad × rondas completas.
+// item: { ejercicio_id, repeticiones } o { ejercicio_id, tiempo_seg }
 export function precargaDeCircuito(items, rondas) {
   if (rondas <= 0) return [];
-  return items.filter((x) => x.ejercicio_id && x.repeticiones > 0).map((x) => ({
+  return items.filter((x) => x.ejercicio_id && (x.repeticiones > 0 || x.tiempo_seg > 0)).map((x) => ({
     ejercicio_id: x.ejercicio_id,
-    filas: [{ repeticiones: x.repeticiones * rondas, tiempo_seg: null, serie: null, peso_extra_kg: 0 }],
+    filas: [{
+      repeticiones: x.repeticiones > 0 ? x.repeticiones * rondas : null,
+      tiempo_seg: x.repeticiones > 0 ? null : x.tiempo_seg * rondas,
+      serie: null, peso_extra_kg: 0,
+    }],
   }));
 }
 
@@ -64,10 +76,45 @@ export function gruposRepetidos(rutina, ejercicios, gruposAyer) {
   return [...propios].filter((g) => gruposAyer.has(g));
 }
 
-// Cuándo pitar dentro de una fase con tiempo (en segundos restantes, enteros).
-export function pitidosDeFase(fase, { mitad = true } = {}) {
-  if (!fase.seg) return [];
-  const marcas = [3, 2, 1].filter((s) => s < fase.seg);
-  if (mitad && fase.tipo === 'trabajo' && fase.seg >= 20) marcas.push(Math.floor(fase.seg / 2));
-  return [...new Set(marcas)];
+// Avanza por reloj: si pasó el fin de la fase (por ejemplo, con la app en segundo plano),
+// salta a las siguientes con tiempo hasta alcanzar el presente. Una fase de repeticiones frena el avance.
+export function avanzar(fases, i, finEn, ahora) {
+  const hechas = [];
+  while (finEn != null && ahora >= finEn) {
+    hechas.push(i);
+    i += 1;
+    if (i >= fases.length) return { i, finEn: null, hechas, terminado: true };
+    finEn = fases[i].seg ? finEn + fases[i].seg * 1000 : null;
+  }
+  return { i, finEn, hechas, terminado: false };
+}
+
+// Sonidos a agendar desde la fase i (que termina en finEn) hasta la próxima fase de repeticiones o el final.
+// cuenta: 3-2-1 antes de cada cambio · mitad: doble grave a mitad del trabajo
+// trabajo/descanso: al empezar cada una · fin: al terminar todo.
+export function planSonidos(fases, i, finEn, { pitidos = true, mitad = true } = {}, ahora = 0) {
+  const out = [];
+  if (!pitidos) return out;
+  let k = i;
+  let fin = finEn;
+  while (k < fases.length && fases[k].seg && fin != null) {
+    const f = fases[k];
+    for (const s of [3, 2, 1]) if (s < f.seg) out.push({ en: fin - s * 1000, sonido: 'cuenta' });
+    if (mitad && f.tipo === 'trabajo' && f.seg >= 20) out.push({ en: fin - (f.seg * 1000) / 2, sonido: 'mitad' });
+    const sig = fases[k + 1];
+    out.push({ en: fin, sonido: !sig ? 'fin' : sig.tipo === 'descanso' ? 'descanso' : 'trabajo' });
+    k += 1;
+    fin = sig?.seg ? fin + sig.seg * 1000 : null;
+  }
+  return out.filter((x) => x.en >= ahora - 50).sort((a, b) => a.en - b.en);
+}
+
+// Sonidos del circuito con tiempo límite: mitad, 3-2-1 y fin.
+export function planCircuito(inicioEn, limiteMs, { pitidos = true, mitad = true } = {}, ahora = 0) {
+  if (!pitidos || !limiteMs) return [];
+  const fin = inicioEn + limiteMs;
+  const out = [3, 2, 1].map((s) => ({ en: fin - s * 1000, sonido: 'cuenta' }));
+  if (mitad) out.push({ en: inicioEn + limiteMs / 2, sonido: 'mitad' });
+  out.push({ en: fin, sonido: 'fin' });
+  return out.filter((x) => x.en >= ahora - 50).sort((a, b) => a.en - b.en);
 }

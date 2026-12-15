@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Chips, Icono, Logo, Semana, Stepper } from './ui.jsx';
+import { Chips, Icono, Logo, Segmentado, Semana, Stepper } from './ui.jsx';
 import {
   EJ, calcularRacha, detalleDia, esDiaFijo, fechaCorta, fechaLarga, filasDeCarga, fijosCumplidos, formatoTiempo,
   hoyISO, premioRacha, progresoMinima, semana, sumarDias, tipoProgramado, totalesSemana,
@@ -188,7 +188,7 @@ const sinTildes = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 
 // Lista de ejercicios en orden alfabético, con búsqueda por nombre o sinónimo.
 // El campo muestra el ejercicio elegido; al tocarlo se vacía para buscar y aparece la lista.
-export function SelectorEjercicio({ ejercicios, valor, onCambio }) {
+export function SelectorEjercicio({ ejercicios, valor, onCambio, opcional = false, etiqueta = 'Ejercicio' }) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState('');
   const campo = useRef(null);
@@ -196,13 +196,14 @@ export function SelectorEjercicio({ ejercicios, valor, onCambio }) {
   useEffect(() => () => clearTimeout(cierre.current), []);
   const ordenados = [...ejercicios].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const q = sinTildes(busqueda.trim());
-  const lista = q ? ordenados.filter((e) => [e.nombre, ...(e.sinonimos ?? [])].some((t) => sinTildes(t).includes(q))) : ordenados;
-  const elegido = ejercicios.find((e) => e.id === valor);
+  const filtrados = q ? ordenados.filter((e) => [e.nombre, ...(e.sinonimos ?? [])].some((t) => sinTildes(t).includes(q))) : ordenados;
+  const lista = opcional && !q ? [{ id: 0, nombre: 'Sin ejercicio' }, ...filtrados] : filtrados;
+  const elegido = ejercicios.find((e) => e.id === valor) ?? (opcional ? { id: 0, nombre: 'Sin ejercicio' } : null);
   const elegir = (id) => { clearTimeout(cierre.current); onCambio(id); setBusqueda(''); setAbierto(false); campo.current?.blur(); };
 
   return (
     <div class="selector">
-      <label>Ejercicio
+      <label>{etiqueta}
         <span class="campo-buscar">
           <input type="text" ref={campo} class={abierto ? '' : 'elegido'} autocomplete="off" autocorrect="off" spellcheck={false}
             role="combobox" aria-expanded={abierto} aria-controls="opciones-ej"
@@ -238,12 +239,14 @@ export function SelectorEjercicio({ ejercicios, valor, onCambio }) {
 function leerPrecarga(ejercicios) {
   let datos = null;
   try { datos = JSON.parse(sessionStorage.getItem('racha-precarga') ?? 'null'); sessionStorage.removeItem('racha-precarga'); } catch { /* nada */ }
-  if (!datos?.items?.length) return { pendientes: [], nivel: null };
+  if (!datos?.items?.length) return { pendientes: [], nivel: null, tipo: null };
   const pendientes = datos.items.map((x) => {
     const ej = ejercicios.find((e) => e.id === x.ejercicio_id);
-    return ej && { clave: Math.random(), ej, series: x.filas.length, filas: x.filas.map((f) => ({ ...f, ejercicio_id: ej.id })) };
+    const f0 = x.filas[0];
+    const valor = ej?.medida === 'Tiempo' ? formatoTiempo(f0.tiempo_seg) : String(f0.repeticiones ?? '');
+    return ej && { clave: Math.random(), ej, series: x.filas.length, valor, peso: '', filas: x.filas.map((f) => ({ ...f, ejercicio_id: ej.id })) };
   }).filter(Boolean);
-  return { pendientes, nivel: datos.nivel ?? null };
+  return { pendientes, nivel: datos.nivel ?? null, tipo: datos.tipo ?? null };
 }
 
 export function Registrar({ d, params, recargar, avisar }) {
@@ -253,7 +256,7 @@ export function Registrar({ d, params, recargar, avisar }) {
   const fechaInicial = /^\d{4}-\d{2}-\d{2}$/.test(params?.fecha ?? '') && params.fecha <= hoy ? params.fecha : hoy;
   const [fecha, setFecha] = useState(fechaInicial);
   const dia = d.diasPorFecha[fecha];
-  const [tipo, setTipo] = useState(null); // null = lo que ya hay o lo programado
+  const [tipo, setTipo] = useState(precarga.tipo); // null = lo que ya hay o lo programado
   const [nivel, setNivel] = useState(precarga.nivel);
   const [ejId, setEjId] = useState(EJ.FLEXIONES);
   const [series, setSeries] = useState(1);
@@ -267,6 +270,7 @@ export function Registrar({ d, params, recargar, avisar }) {
   const [recien, setRecien] = useState(null); // último agregado, para la pista visual
   const [edicion, setEdicion] = useState(null); // { ejercicioId, ids, valores, peso }
   const temporizador = useRef(null);
+  const formulario = useRef(null);
   useEffect(() => () => clearTimeout(temporizador.current), []);
 
   const ej = d.ejercicios.find((e) => e.id === Number(ejId));
@@ -279,6 +283,14 @@ export function Registrar({ d, params, recargar, avisar }) {
     if (!v || v > hoy) return;
     setFecha(v); setTipo(null); setNivel(null); setEdicion(null);
     setNotas(notasDe(v));
+  }
+
+  // Corregir algo de la lista: vuelve al formulario para cambiarlo y agregarlo de nuevo.
+  function corregirPendiente(p) {
+    setPendientes(pendientes.filter((x) => x !== p));
+    setEjId(p.ej.id); setSeries(Math.min(p.series, 4)); setValor(p.valor ?? ''); setPeso(p.peso ?? '');
+    formulario.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    avisar('Corregilo y tocá Agregar de nuevo.');
   }
 
   function agregar(e) {
@@ -362,14 +374,6 @@ export function Registrar({ d, params, recargar, avisar }) {
       <label class="campo-fecha">Día<input type="date" value={fecha} max={hoy} onChange={(e) => cambiarFecha(e.currentTarget.value)} /></label>
       <p class="sub">{fechaLarga(fecha)}</p>
 
-      <section class="tarjeta">
-        <p class="rotulo">Tipo de día</p>
-        <Chips etiqueta="Tipo de día" opciones={['Entrenamiento', 'Descanso']} valor={tipoActual} onCambio={setTipo} />
-        <p class="rotulo">Nivel</p>
-        <Chips etiqueta="Nivel" opciones={[{ valor: 'Completa', texto: 'Completa' }, { valor: 'Mínima', texto: 'Mínima' }, { valor: '', texto: 'Sin marcar' }]} valor={nivelActual} onCambio={setNivel} />
-        <p class="nota">{NIVELES[nivelActual] ?? ''}</p>
-      </section>
-
       {editar && (
         <section class="tarjeta" aria-label="Lo cargado ese día">
           <p class="rotulo">Cargado el {fechaCorta(fecha)}</p>
@@ -400,7 +404,7 @@ export function Registrar({ d, params, recargar, avisar }) {
                         <button class="icono" aria-label={`Quitar serie ${i + 1}`} disabled={edicion.valores.length === 1} onClick={() => setEdicion({ ...edicion, valores: edicion.valores.filter((_, j) => j !== i) })}><Icono nombre="cerrar" size={18} /></button>
                       </div>
                     ))}
-                    <button type="button" class="enlace" onClick={() => setEdicion({ ...edicion, valores: [...edicion.valores, edicion.valores.at(-1) ?? ''] })}><Icono nombre="mas" size={16} /> Agregar serie</button>
+                    <button type="button" class="btn secundario" onClick={() => setEdicion({ ...edicion, valores: [...edicion.valores, edicion.valores.at(-1) ?? ''] })}><Icono nombre="mas" size={16} /> Agregar serie</button>
                     <label>Peso extra (kg)<input inputMode="decimal" placeholder="0" value={edicion.peso} onInput={(e) => setEdicion({ ...edicion, peso: e.currentTarget.value })} /></label>
                     <div class="acciones">
                       <button class="btn" onClick={() => setEdicion(null)}>Cancelar</button>
@@ -414,7 +418,7 @@ export function Registrar({ d, params, recargar, avisar }) {
         </section>
       )}
 
-      <form class="tarjeta form" onSubmit={agregar}>
+      <form class="tarjeta form" onSubmit={agregar} ref={formulario}>
         <p class="rotulo">{editar ? 'Sumar otro ejercicio' : 'Agregar ejercicio'}</p>
         <SelectorEjercicio ejercicios={d.ejercicios} valor={Number(ejId)} onCambio={(id) => { setEjId(id); setValor(''); }} />
         <div class="fila">
@@ -424,24 +428,37 @@ export function Registrar({ d, params, recargar, avisar }) {
           </label>
         </div>
         <label>Peso extra (kg)<input inputMode="decimal" placeholder="0" value={peso} onInput={(e) => setPeso(e.currentTarget.value)} /></label>
-        <button class={`btn ${recien ? 'hecho' : ''}`}>{recien ? <><Icono nombre="ok" size={18} /> {ej?.nombre} agregado</> : `Agregar ${ej?.nombre ?? ''} a la lista`}</button>
+        <button class={`btn secundario ${recien ? 'hecho' : ''}`}>{recien ? <><Icono nombre="ok" size={18} /> {ej?.nombre} agregado</> : `Agregar ${ej?.nombre ?? ''} a la lista`}</button>
       </form>
 
       {precarga.pendientes.length > 0 && pendientes.length > 0 && <p class="aviso-suave">Esto viene del timer. Revisalo y tocá Guardar.</p>}
       {pendientes.length > 0 && (
         <section class="tarjeta pendientes" aria-label="Por guardar">
           <p class="rotulo">Por guardar ({pendientes.length})</p>
-          <ul class="lista">
+          <ol class="lista-armada">
             {pendientes.map((p) => (
               <li key={p.clave} class={p.clave === recien ? 'nuevo' : ''}>
-                <span>{p.ej.nombre}: {p.series > 1 ? `${p.series} × ` : ''}{p.ej.medida === 'Tiempo' ? formatoTiempo(p.filas[0].tiempo_seg) : `${p.filas[0].repeticiones} rep`}{p.filas[0].peso_extra_kg ? ` con ${p.filas[0].peso_extra_kg} kg` : ''}</span>
-                <button class="icono" aria-label={`Quitar ${p.ej.nombre}`} onClick={() => setPendientes(pendientes.filter((x) => x !== p))}><Icono nombre="cerrar" size={18} /></button>
+                <span class="crece">{p.ej.nombre}: {p.series > 1 ? `${p.series} × ` : ''}{p.ej.medida === 'Tiempo' ? formatoTiempo(p.filas[0].tiempo_seg) : `${p.filas[0].repeticiones} rep`}{p.filas[0].peso_extra_kg ? ` con ${p.filas[0].peso_extra_kg} kg` : ''}</span>
+                <button class="icono" aria-label={`Corregir ${p.ej.nombre}`} onClick={() => corregirPendiente(p)}><Icono nombre="lapiz" size={18} /></button>
+                <button class="icono" aria-label={`Quitar ${p.ej.nombre}`} onClick={() => setPendientes(pendientes.filter((x) => x !== p))}><Icono nombre="borrar" size={18} /></button>
               </li>
             ))}
-          </ul>
+          </ol>
           <p class="nota">Todavía no está guardado. Tocá Guardar al terminar.</p>
         </section>
       )}
+
+      <section class="tarjeta dia-compacto" aria-label="Tipo de día y nivel">
+        <div class="par">
+          <span class="mini">Tipo de día</span>
+          <Segmentado etiqueta="Tipo de día" opciones={[{ valor: 'Entrenamiento', texto: 'Entrenamiento' }, { valor: 'Descanso', texto: 'Descanso' }]} valor={tipoActual} onCambio={setTipo} />
+        </div>
+        <div class="par">
+          <span class="mini">Nivel</span>
+          <Segmentado etiqueta="Nivel" opciones={[{ valor: 'Completa', texto: 'Completa' }, { valor: 'Mínima', texto: 'Mínima' }, { valor: '', texto: 'Sin marcar' }]} valor={nivelActual} onCambio={setNivel} />
+        </div>
+        <p class="nota">{NIVELES[nivelActual] ?? ''}</p>
+      </section>
 
       <label class="tarjeta">{editar ? 'Notas del día' : 'Notas'}<textarea rows={2} placeholder="Cómo dormiste, comiste, ánimo, hombro…" value={notas} onInput={(e) => setNotas(e.currentTarget.value)} /></label>
       {error && <p class="error" role="alert">{error}</p>}

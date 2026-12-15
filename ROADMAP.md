@@ -78,4 +78,6 @@ Falta (depende de Brian):
 - Que la sesión no se pierda en la app instalada en el iPhone tras 8+ días (WebKit dice que las apps de inicio tienen excepción; falta probarlo en el dispositivo).
 - Que el latido externo cuente como actividad para que Supabase no pause el proyecto.
 - Que en el iPhone el buscador de ejercicios abra el teclado bien al tocarlo.
-- Timer en el iPhone: pitidos con el teléfono en silencio, voz en español, pantalla encendida, pausa al salir.
+- Timer en el iPhone (iOS 27.2.1). Probado por Brian el 16/12: pantalla encendida OK (también en ahorro de batería); solo sonaba el primer pitido; el aviso a mitad no se distinguía.
+  Cambios del 16/12: sin voz, pitidos agendados en el reloj del audio al empezar cada tramo, aviso a mitad con doble pitido grave, y el reloj sigue al salir de la app (al volver se pone al día).
+  Falta probar en el iPhone: que suenen todos los pitidos y si suenan con la app en segundo plano o la pantalla bloqueada (iOS puede cortar el audio de una web en segundo plano; no está confirmado).
