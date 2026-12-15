@@ -1,0 +1,24 @@
+# Consulta la base cada 3 días para que Supabase (plan gratis) no pause el proyecto,
+# y deja un commit mensual para que GitHub no apague esta tarea por inactividad (60 días).
+name: Latido
+on:
+  schedule: [{ cron: '17 7 */3 * *' }]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  latido:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consultar Supabase
+        run: |
+          curl -sf "https://enwfocqbtyzvrdukhpbs.supabase.co/rest/v1/ejercicios?select=id&limit=1" \
+            -H "apikey: sb_publishable_hZ0eOcBqU_b4kbaM4IDErg_BLdVXz28" -o /dev/null -w "HTTP %{http_code}\n"
+      - uses: actions/checkout@v4
+      - name: Commit mensual
+        run: |
+          if [ "$(date -u +%d)" -le 3 ]; then
+            date -u +%FT%TZ > latido.txt
+            git config user.name "latido-bot"; git config user.email "actions@users.noreply.github.com"
+            git add latido.txt && git commit -m "Latido mensual" && git push || true
+          fi

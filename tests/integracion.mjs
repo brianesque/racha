@@ -1,0 +1,38 @@
+// Prueba contra Supabase real: reglas por usuario. Uso: node tests/integracion.mjs <archivo-env>
+import { readFileSync } from 'node:fs';
+import { createClient } from '@supabase/supabase-js';
+const env = Object.fromEntries(readFileSync(process.argv[2], 'utf8').trim().split('\n').map((l) => l.split('=')));
+const URL = 'https://enwfocqbtyzvrdukhpbs.supabase.co', KEY = 'sb_publishable_hZ0eOcBqU_b4kbaM4IDErg_BLdVXz28';
+const cli = () => createClient(URL, KEY, { auth: { persistSession: false } });
+let fallas = 0;
+const ok = (cond, msg) => { console.log(`${cond ? '✔' : '✘'} ${msg}`); if (!cond) fallas++; };
+
+const anon = cli();
+ok(((await anon.from('registros').select('*')).data ?? []).length === 0, 'sin sesión no se ven registros');
+ok(((await anon.from('ejercicios').select('*')).data ?? []).length === 0, 'sin sesión no se ve el catálogo');
+
+const a = cli(); const b = cli();
+ok(!(await a.auth.signInWithPassword({ email: `${env.QA_USER}@racha.local`, password: env.QA_PASS + '::racha' })).error, 'login A');
+ok(!(await b.auth.signInWithPassword({ email: `${env.QA_USER2}@racha.local`, password: env.QA_PASS2 + '::racha' })).error, 'login B');
+ok((await a.auth.signInWithPassword({ email: `${env.QA_USER}@racha.local`, password: 'mala::racha' })).error != null, 'contraseña incorrecta rechazada');
+await a.auth.signInWithPassword({ email: `${env.QA_USER}@racha.local`, password: env.QA_PASS + '::racha' });
+const idB = (await b.auth.getUser()).data.user.id;
+
+ok(((await a.from('ejercicios').select('*')).data ?? []).length === 8, 'catálogo de 8 ejercicios');
+const ins = await a.from('registros').insert({ fecha: '2026-12-15', ejercicio_id: 2, repeticiones: 40 }).select().single();
+ok(!ins.error, 'A inserta registro');
+ok(!(await a.from('dias').upsert({ fecha: '2026-12-15', tipo_dia: 'Entrenamiento', entrene: true }, { onConflict: 'usuario_id,fecha' })).error, 'A guarda día');
+ok(((await b.from('registros').select('*')).data ?? []).length === 0, 'B no ve registros de A');
+ok(((await b.from('dias').select('*')).data ?? []).length === 0, 'B no ve días de A');
+await b.from('registros').delete().eq('id', ins.data.id);
+ok(((await a.from('registros').select('*').eq('id', ins.data.id)).data ?? []).length === 1, 'B no puede borrar lo de A');
+ok((await a.from('registros').insert({ usuario_id: idB, fecha: '2026-12-15', ejercicio_id: 2, repeticiones: 1 })).error != null, 'A no puede cargar a nombre de B');
+ok(((await a.from('credenciales').select('*')).data ?? []).length === 0, 'contraseñas no visibles desde la app');
+ok(((await a.from('perfiles').select('*')).data ?? []).length === 1, 'A ve solo su perfil');
+const tot = await a.from('totales_dia').select('*');
+ok(!tot.error && tot.data.length === 1 && tot.data[0].repeticiones === 40, 'vista de totales respeta al usuario');
+ok((await a.from('registros').insert({ fecha: '2026-12-15', ejercicio_id: 99, repeticiones: 1 })).error != null, 'ejercicio inexistente rechazado');
+
+// limpieza
+await a.from('registros').delete().gte('id', 0); await a.from('dias').delete().gte('fecha', '2000-01-01');
+console.log(fallas ? `${fallas} FALLAS` : 'todo OK'); process.exit(fallas ? 1 : 0);

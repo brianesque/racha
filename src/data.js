@@ -1,0 +1,103 @@
+import { createClient } from '@supabase/supabase-js';
+import { diasACompletar, hoyISO, tipoProgramado } from './logic.js';
+import { demo, demoAuth } from './demo.js';
+
+const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
+
+// Datos públicos por diseño: la seguridad la dan las reglas por fila de la base.
+const URL = 'https://enwfocqbtyzvrdukhpbs.supabase.co';
+const KEY = 'sb_publishable_hZ0eOcBqU_b4kbaM4IDErg_BLdVXz28';
+const DOMINIO = 'racha.local';
+const SUFIJO = '::racha'; // Supabase pide un largo mínimo; la app lo agrega siempre, el usuario no lo ve.
+
+const cliente = createClient(URL, KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: 'racha-sesion' },
+});
+export const sb = DEMO ? { auth: demoAuth } : cliente;
+
+export const normalizarUsuario = (u) => String(u ?? '').trim().toLowerCase();
+
+export async function iniciarSesion(usuario, contrasena) {
+  const { error } = await sb.auth.signInWithPassword({
+    email: `${normalizarUsuario(usuario)}@${DOMINIO}`,
+    password: contrasena + SUFIJO,
+  });
+  if (error) throw new Error(/invalid/i.test(error.message) ? 'Usuario o contraseña incorrectos.' : 'No se pudo entrar. Probá de nuevo.');
+}
+
+export async function crearCuenta(usuario, contrasena) {
+  const { error } = await sb.functions.invoke('crear-cuenta', { body: { usuario: normalizarUsuario(usuario), contrasena } });
+  if (error) {
+    let msg = 'No se pudo crear la cuenta.';
+    try { msg = (await error.context.json()).error || msg; } catch { /* sin cuerpo */ }
+    throw new Error(msg);
+  }
+  await iniciarSesion(usuario, contrasena);
+}
+
+export const cerrarSesion = () => sb.auth.signOut();
+
+function revisar({ data, error }) {
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// Trae todo lo del usuario. Con pocos datos alcanza; más adelante se pagina.
+async function cargarTodo_real() {
+  const [ejercicios, registros, dias, perfil] = await Promise.all([
+    sb.from('ejercicios').select('*').order('id').then(revisar),
+    sb.from('registros').select('*').order('fecha').order('id').then(revisar),
+    sb.from('dias').select('*').order('fecha').then(revisar),
+    sb.from('perfiles').select('usuario').maybeSingle().then(revisar),
+  ]);
+  return { ejercicios, registros, dias, usuario: perfil?.usuario ?? '' };
+}
+
+// Al abrir: completa los días anteriores sin fila (los vacíos quedan "sin actividad").
+async function completarDiasVacios_real({ registros, dias }) {
+  const fechas = [...registros.map((r) => r.fecha), ...dias.map((d) => d.fecha)].sort();
+  const filas = diasACompletar({
+    primeraFecha: fechas[0],
+    hoy: hoyISO(),
+    fechasDias: new Set(dias.map((d) => d.fecha)),
+    fechasRegistros: new Set(registros.map((r) => r.fecha)),
+  });
+  if (!filas.length) return 0;
+  revisar(await sb.from('dias').upsert(filas, { onConflict: 'usuario_id,fecha', ignoreDuplicates: true }));
+  return filas.length;
+}
+
+// Guarda (o actualiza) el día, partiendo de lo que ya había.
+async function guardarDia_real(fecha, cambios, existente) {
+  const base = existente ?? { fecha, tipo_dia: tipoProgramado(fecha), entrene: false };
+  const fila = {
+    fecha,
+    tipo_dia: base.tipo_dia,
+    entrene: base.entrene,
+    nivel: base.nivel ?? null,
+    motivo: base.motivo ?? null,
+    deporte: base.deporte ?? null,
+    cansancio: base.cansancio ?? null,
+    hombro: base.hombro ?? false,
+    notas: base.notas ?? null,
+    ...cambios,
+    sin_actividad: false,
+    actualizado: new Date().toISOString(),
+  };
+  revisar(await sb.from('dias').upsert(fila, { onConflict: 'usuario_id,fecha' }));
+}
+
+async function guardarRegistros_real(filas) {
+  if (!filas.length) return;
+  revisar(await sb.from('registros').insert(filas));
+}
+
+async function borrarRegistro_real(id) {
+  revisar(await sb.from('registros').delete().eq('id', id));
+}
+
+export const cargarTodo = DEMO ? demo.cargarTodo : cargarTodo_real;
+export const completarDiasVacios = DEMO ? demo.completarDiasVacios : completarDiasVacios_real;
+export const guardarDia = DEMO ? demo.guardarDia : guardarDia_real;
+export const guardarRegistros = DEMO ? demo.guardarRegistros : guardarRegistros_real;
+export const borrarRegistro = DEMO ? demo.borrarRegistro : borrarRegistro_real;
