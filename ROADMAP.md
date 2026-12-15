@@ -4,9 +4,9 @@ Actualizado: 15/12/2026.
 
 ## Iteración 1 (esta): base testeable
 - Cuentas con usuario y contraseña, sin mail; sesión abierta hasta Cerrar sesión.
-- **Hoy:** fecha, tipo de día, racha, progreso de la mínima, semana D–S, casilla de hombro en días fijos, "Hoy no puedo", "Hice otro deporte".
+- **Hoy:** fecha, tipo de día, racha (verde al cumplir la mínima, medallas a los 3/7/14/21/30/60/100/200/365 días, festejo una vez por día), progreso de la mínima, semana D–S, casilla de hombro en días fijos, "Hoy no puedo", "Hice otro deporte".
 - **Registrar** por formulario: ejercicio (buscador alfabético con sinónimos), series (1–4), repeticiones o tiempo, peso extra, notas, tipo de día y nivel. Cargar días anteriores. Desde el Historial se edita o borra cada ejercicio entero de un día.
-- **Historial:** racha, semana, totales de la semana, mejor serie de dominadas, últimos 14 días.
+- **Historial:** racha, semana, totales de la semana, mejor serie de dominadas. Lista de días con ✓; al tocar uno se ve el detalle por ejercicio y se puede editar. De a 14 días, con "Ver más".
 - **Otro deporte** y **No pude entrenar:** anotan el día (sin reglas de postergación todavía).
 - Días vacíos completados al abrir ("sin actividad"); botón Actualizar (datos + versión nueva).
 - Supabase gratis con reglas por usuario; latido cada 3 días para evitar la pausa.
@@ -23,6 +23,11 @@ Actualizado: 15/12/2026.
 - Cada usuario arma sus propias rutinas sobre el catálogo común.
 - Timer de intervalos (modos Tiempo y Rondas; trabajo/descanso/rondas; cuenta previa, aviso a mitad, pitidos; pausa al salir). Al terminar lleva a Registrar.
 - Circuito por repeticiones (5-10-15) con contador de rondas.
+- "Cargar sin cronómetro" también desde Hoy, no solo desde Entrenar.
+- Rutina corta para días de descanso: movilidad, equilibrio y estiramientos (sin dominadas ni flexiones).
+- No repetir el grupo muscular del día anterior al sugerir la rutina.
+- Nota fija de hombro en cada rutina: cortar el ejercicio si hay dolor.
+- Menú con Rutinas.
 
 ### 3. Reglas de "No pude entrenar"
 - La rutina pasa al próximo día hábil, máximo 1 día, salvo viaje o enfermedad.
@@ -34,20 +39,27 @@ Actualizado: 15/12/2026.
 - Dictado del iPhone (micrófono del teclado) + intérprete propio de frases: ejercicio + número + unidad, "tres series de siete", "con cinco kilos", varios unidos con "y"/"luego".
 - Confirmar antes de guardar ("Sí, guardar" / "Corregir"). Si dice "dominadas" a secas, preguntar la variante.
 - Usar los sinónimos del catálogo (columna `sinonimos`).
+- Campo de texto libre en Registrar ("Contá lo que hiciste") con el mismo intérprete.
+- Respuestas que comparan con tus datos (contra el día anterior y la semana).
+- Botón Hablar en Hoy y en el menú.
 
 ### 5. Avisos, exportación y mantenimiento
 - Push si pasan 4–5 días sin entrenar (iOS 16.4+, app agregada a inicio). VAPID propio desde GitHub Actions o OneSignal. A verificar en el iPhone.
 - Recordatorio diario 10:30 (hoy lo maneja el teléfono).
 - Exportar a pedido: última semana / mes / todo, en CSV (menú compartir del iPhone → Guardar en Archivos). "Planilla de Google" requiere permisos de Google: evaluar.
 - Exportación automática semanal o mensual (GitHub Actions podría generarla).
-- Pantalla Ajustes y exportar.
+- Pantalla Ajustes y exportar (en el menú).
+- Mensajes animadores variados en Hoy (que cambien cada día).
 
 ### Catálogo y datos
 - Listado completo de ejercicios con nombres y sinónimos (lo pasa Brian).
+- Separar el buscador de ejercicios por grupo muscular y otros filtros.
 - Variantes de dominadas (chin-up, agarre ancho, agarre frontal).
 - Definir "mejor serie estable" de dominadas (por ejemplo, el mínimo de las mejores series de las últimas 3 sesiones).
 - Ejercicios del plan de Yam (sentadillas, mountain climbers, L-sit, equilibrio) y rondas completadas.
 - Sueño, comida y ánimo (explicar la variación de 4 a 10 dominadas).
+- Banda usada en los ejercicios de hombro.
+- "Entrené: Sí / No" a mano (hoy la app lo deduce de lo cargado).
 - Fases de 4–6 semanas y criterio para pasar de fase.
 
 ### Integraciones (sin prioridad)
@@ -55,6 +67,11 @@ Actualizado: 15/12/2026.
 - Clima para elegir Plan A o B.
 - Mapa de parques de calistenia de Tel Aviv.
 
+## Decisiones abiertas
+- Recuperación de contraseña: sin mail hoy no hay forma. Opciones: que Brian la resetee desde Supabase, o una pregunta de seguridad.
+- Borrar la pestaña vieja "Entrenamiento" de la planilla de Google (los datos ya están migrados).
+
 ## Pendientes de verificar
 - Que la sesión no se pierda en la app instalada en el iPhone tras 8+ días (WebKit dice que las apps de inicio tienen excepción; falta probarlo en el dispositivo).
 - Que el latido externo cuente como actividad para que Supabase no pause el proyecto.
+- Que en el iPhone el buscador de ejercicios abra el teclado bien al tocarlo.
