@@ -42,13 +42,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .racha .sub { color: #DAD5C9; }
 .racha-fila { display: flex; align-items: center; gap: 14px; }
 .racha-fila > span { display: inline-grid; }
-.racha.encendida { background: linear-gradient(135deg, #C8440F, var(--brasa) 55%, #8F2C07); }
-.racha.encendida .rotulo { color: #F7D3C2; }
-.racha.encendida .sub { color: #FBE6DC; }
+.racha.encendida { background: linear-gradient(135deg, #2B6650, var(--pino) 60%, #183D2E); }
+.racha.encendida .rotulo { color: #BFD6CB; }
+.racha.encendida .sub { color: #DCEAE2; }
 .premios { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
 .medalla { display: inline-flex; align-items: center; gap: 4px; background: #E0A526; color: var(--tinta); font-weight: 700; padding: 3px 10px; border-radius: 999px; }
 .proxima { color: #BDB8AC; }
-.racha.encendida .proxima { color: #FBE6DC; }
+.racha.encendida .proxima { color: #DCEAE2; }
 .festejo-texto { margin: 0; font-family: var(--titulos); font-weight: 700; font-size: 20px; }
 .festejo { position: absolute; inset: 0; pointer-events: none; }
 .festejo i { position: absolute; top: -14px; left: var(--x); width: 7px; height: 12px; border-radius: 2px; background: var(--c); animation: caer 1.8s var(--d) ease-in forwards; }
@@ -136,14 +136,26 @@ details summary { cursor: pointer; color: var(--gris); font-size: 14px; padding:
 .detalle .btn { align-self: flex-start; min-height: 44px; text-decoration: none; color: var(--tinta); }
 .series { display: block; color: var(--gris); font-size: 13px; font-weight: 400; }
 
-.grupo-ej { display: flex; flex-direction: column; gap: 2px; }
-.grupo-cabeza { display: flex; justify-content: space-between; padding-top: 4px; }
-.grupo-cabeza span { font-family: var(--titulos); font-weight: 700; }
+.grupo-cabeza { display: flex; justify-content: space-between; }
 .serie { color: var(--gris); font-size: 13px; margin-right: 4px; white-space: nowrap; }
 .botones { display: inline-flex; }
-.lista li.editando { gap: 6px; padding: 6px 0; }
-.lista li.editando input { min-height: 40px; padding: 6px 8px; }
-.lista li.editando input:nth-of-type(2) { max-width: 64px; }
+.grupo-ej { padding: 6px 0; border-bottom: 1px solid var(--arena); }
+.grupo-ej:last-child { border: 0; }
+.grupo-cabeza { align-items: center; gap: 4px; padding: 0; }
+.grupo-cabeza .total { font-family: var(--titulos); font-weight: 700; margin-right: 4px; }
+.editor-ej { display: flex; flex-direction: column; gap: 8px; padding: 6px 0 4px; }
+.fila-serie { display: flex; align-items: center; gap: 8px; }
+.fila-serie .serie { min-width: 52px; }
+.fila-serie input { min-height: 44px; }
+
+.selector { display: flex; flex-direction: column; gap: 8px; }
+.opciones-ej { list-style: none; margin: 0; padding: 4px; max-height: 232px; overflow-y: auto; border: 1px solid var(--linea); border-radius: 12px; background: var(--tiza); }
+.opciones-ej button { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border: 0; border-radius: 10px; background: none; text-align: left; cursor: pointer; font-size: 16px; }
+.opciones-ej button.activo { background: var(--tinta); color: var(--tiza); font-weight: 600; }
+.vacio-ej { padding: 10px 12px; }
+.campo-buscar { position: relative; display: block; }
+.campo-buscar input.elegido { font-weight: 600; padding-right: 84px; }
+.campo-buscar .cambiar { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--brasa); font-size: 15px; font-weight: 600; pointer-events: none; }
 .icono.ok { color: var(--pino); }
 .btn.hecho { background: var(--pino); border-color: var(--pino); color: #fff; }
 .pendientes { border-color: var(--brasa); }

@@ -4,15 +4,15 @@ import {
   EJ, calcularRacha, detalleDia, esDiaFijo, fechaCorta, fechaLarga, filasDeCarga, fijosCumplidos, formatoTiempo,
   hoyISO, premioRacha, progresoMinima, semana, sumarDias, tipoProgramado, totalesSemana,
 } from './logic.js';
-import { actualizarRegistro, borrarRegistro, crearCuenta, guardarDia, guardarRegistros, iniciarSesion } from './data.js';
+import { crearCuenta, guardarDia, guardarRegistros, iniciarSesion, reemplazarCargas } from './data.js';
 
 const ir = (ruta) => { location.hash = `#/${ruta}`; };
 const valorEj = (ej, t) => (ej?.medida === 'Tiempo' ? formatoTiempo(t.seg) : `${t.rep} rep`);
 const valorCarga = (ej, r, corto = false) => (ej?.medida === 'Tiempo' ? formatoTiempo(r.tiempo_seg) : corto ? `${r.repeticiones}` : `${r.repeticiones} rep`)
   + (!corto && Number(r.peso_extra_kg) ? ` · ${r.peso_extra_kg} kg` : '');
 
-// Tarjeta de la racha: oscura si hoy falta la mínima, encendida si ya está. Medallas por días seguidos.
-const COLORES_FESTEJO = ['#F4F1EA', '#E0A526', '#1F4D3A', '#F7C9B4'];
+// Tarjeta de la racha: oscura si hoy falta la mínima, verde si ya está. Medallas por días seguidos.
+const COLORES_FESTEJO = ['#F4F1EA', '#E0A526', '#9CC5B0', '#F7C9B4'];
 function TarjetaRacha({ racha, texto }) {
   const hoy = hoyISO();
   const premio = premioRacha(racha.dias);
@@ -27,7 +27,7 @@ function TarjetaRacha({ racha, texto }) {
     return true;
   });
   const logo = medallaHoy ? { fondo: '#E0A526', trazo: '#1B1B1A' }
-    : racha.hoyCumple ? { fondo: '#F4F1EA', trazo: '#B93A0B' }
+    : racha.hoyCumple ? { fondo: '#F4F1EA', trazo: '#1F4D3A' }
     : { fondo: '#3A3936', trazo: '#8A857B' };
 
   return (
@@ -44,11 +44,11 @@ function TarjetaRacha({ racha, texto }) {
           <p class="numero">{racha.dias} <span>{racha.dias === 1 ? 'día' : 'días'}</span></p>
         </div>
       </div>
-      {festejo && <p class="festejo-texto">{medallaHoy ? `¡Medalla de ${racha.dias} días!` : '¡Hoy ya suma! Bien ahí.'}</p>}
+      {festejo && <p class="festejo-texto">¡Bien ahí!</p>}
       <p class="sub">{texto}</p>
       <div class="premios">
         {premio.logrado && <span class="medalla"><Icono nombre="medalla" size={16} /> {premio.logrado} días</span>}
-        {premio.proximo && <span class="proxima">Próxima medalla: {premio.proximo} días · {premio.faltan === 1 ? 'falta 1' : `faltan ${premio.faltan}`}</span>}
+        {premio.proximo && <span class="proxima">Próximo hito en {premio.faltan} {premio.faltan === 1 ? 'día' : 'días'}</span>}
       </div>
     </section>
   );
@@ -165,9 +165,64 @@ export function Hoy({ d, recargar, avisar }) {
 }
 
 // ───────────── Registrar ─────────────
+const NIVELES = {
+  Completa: 'Hiciste la rutina entera del día.',
+  'Mínima': 'Hiciste solo la mínima: plancha, flexiones y sentadilla (unos 5 minutos).',
+  '': 'No indicás el nivel. Es solo una referencia: la racha se calcula con lo que cargues.',
+};
+const sinTildes = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// Lista de ejercicios en orden alfabético, con búsqueda por nombre o sinónimo.
+// El campo muestra el ejercicio elegido; al tocarlo se vacía para buscar y aparece la lista.
+function SelectorEjercicio({ ejercicios, valor, onCambio }) {
+  const [abierto, setAbierto] = useState(false);
+  const [busqueda, setBusqueda] = useState('');
+  const campo = useRef(null);
+  const cierre = useRef(null);
+  useEffect(() => () => clearTimeout(cierre.current), []);
+  const ordenados = [...ejercicios].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const q = sinTildes(busqueda.trim());
+  const lista = q ? ordenados.filter((e) => [e.nombre, ...(e.sinonimos ?? [])].some((t) => sinTildes(t).includes(q))) : ordenados;
+  const elegido = ejercicios.find((e) => e.id === valor);
+  const elegir = (id) => { clearTimeout(cierre.current); onCambio(id); setBusqueda(''); setAbierto(false); campo.current?.blur(); };
+
+  return (
+    <div class="selector">
+      <label>Ejercicio
+        <span class="campo-buscar">
+          <input type="text" ref={campo} class={abierto ? '' : 'elegido'} autocomplete="off" autocorrect="off" spellcheck={false}
+            role="combobox" aria-expanded={abierto} aria-controls="opciones-ej"
+            placeholder={abierto ? 'Buscar ejercicio…' : ''} value={abierto ? busqueda : elegido?.nombre ?? ''}
+            onFocus={() => { clearTimeout(cierre.current); setBusqueda(''); setAbierto(true); }}
+            onBlur={() => { cierre.current = setTimeout(() => setAbierto(false), 200); }}
+            onInput={(e) => setBusqueda(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); if (lista[0]) elegir(lista[0].id); }
+              if (e.key === 'Escape') { setAbierto(false); campo.current?.blur(); }
+            }} />
+          {!abierto && <span class="cambiar" aria-hidden="true">Cambiar</span>}
+        </span>
+      </label>
+      {abierto && (
+        <ul class="opciones-ej" id="opciones-ej" role="listbox" aria-label="Ejercicios">
+          {lista.map((e) => (
+            <li key={e.id}>
+              <button type="button" role="option" aria-selected={e.id === valor} class={e.id === valor ? 'activo' : ''}
+                onMouseDown={(ev) => ev.preventDefault()} onClick={() => elegir(e.id)}>
+                <span>{e.nombre}</span>{e.id === valor && <Icono nombre="ok" size={18} />}
+              </button>
+            </li>
+          ))}
+          {!lista.length && <li class="sub vacio-ej">No hay ejercicios con “{busqueda}”.</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Registrar({ d, params, recargar, avisar }) {
   const hoy = hoyISO();
-  const desdeHistorial = params?.desde === 'historial';
+  const editar = params?.desde === 'historial'; // modo edición de un día ya cargado
   const fechaInicial = /^\d{4}-\d{2}-\d{2}$/.test(params?.fecha ?? '') && params.fecha <= hoy ? params.fecha : hoy;
   const [fecha, setFecha] = useState(fechaInicial);
   const dia = d.diasPorFecha[fecha];
@@ -178,11 +233,12 @@ export function Registrar({ d, params, recargar, avisar }) {
   const [valor, setValor] = useState('');
   const [peso, setPeso] = useState('');
   const [pendientes, setPendientes] = useState([]);
-  const [notas, setNotas] = useState(d.diasPorFecha[fechaInicial]?.notas ?? '');
+  const notasDe = (f) => (editar ? d.diasPorFecha[f]?.notas ?? '' : '');
+  const [notas, setNotas] = useState(notasDe(fechaInicial));
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [recien, setRecien] = useState(null); // último agregado, para la pista visual
-  const [editando, setEditando] = useState(null); // { id, valor, peso }
+  const [edicion, setEdicion] = useState(null); // { ejercicioId, ids, valores, peso }
   const temporizador = useRef(null);
   useEffect(() => () => clearTimeout(temporizador.current), []);
 
@@ -194,8 +250,8 @@ export function Registrar({ d, params, recargar, avisar }) {
 
   function cambiarFecha(v) {
     if (!v || v > hoy) return;
-    setFecha(v); setTipo(null); setNivel(null); setEditando(null);
-    setNotas(d.diasPorFecha[v]?.notas ?? '');
+    setFecha(v); setTipo(null); setNivel(null); setEdicion(null);
+    setNotas(notasDe(v));
   }
 
   function agregar(e) {
@@ -215,8 +271,10 @@ export function Registrar({ d, params, recargar, avisar }) {
   async function guardar() {
     setError('');
     const filas = pendientes.flatMap((p) => p.filas.map((f) => ({ ...f, fecha })));
-    const notasCambiaron = notas.trim() !== (dia?.notas ?? '').trim();
+    const notasCambiaron = editar ? notas.trim() !== (dia?.notas ?? '').trim() : notas.trim() !== '';
     if (!filas.length && !notasCambiaron && tipo == null && nivel == null) return setError('No hay nada para guardar.');
+    // En edición las notas se reemplazan; al cargar algo nuevo se suman a las que ya había.
+    const notasFinal = editar ? notas.trim() || null : [dia?.notas, notas.trim()].filter(Boolean).join('\n') || null;
     setGuardando(true);
     try {
       await guardarRegistros(filas);
@@ -224,72 +282,53 @@ export function Registrar({ d, params, recargar, avisar }) {
         tipo_dia: tipoActual,
         entrene: filas.length > 0 || cargados.length > 0,
         nivel: nivelActual || null,
-        notas: notas.trim() || null,
+        notas: notasFinal,
       }, dia);
       await recargar();
       avisar('Guardado.');
-      ir(desdeHistorial ? 'historial' : 'hoy');
+      ir(editar ? 'historial' : 'hoy');
     } catch (err) {
       setError(`No se guardó: ${err.message}`);
       setGuardando(false);
     }
   }
 
-  function editar(r, e) {
-    setEditando({
-      id: r.id,
-      valor: e?.medida === 'Tiempo' ? formatoTiempo(r.tiempo_seg) : String(r.repeticiones ?? ''),
-      peso: Number(r.peso_extra_kg) ? String(r.peso_extra_kg) : '',
+  function empezarEdicion(g) {
+    const esTiempo = g.ejercicio?.medida === 'Tiempo';
+    setEdicion({
+      ejercicioId: g.ejercicio?.id,
+      ids: g.cargas.map((r) => r.id),
+      valores: g.cargas.map((r) => (esTiempo ? formatoTiempo(r.tiempo_seg) : String(r.repeticiones ?? ''))),
+      peso: String(g.cargas.map((r) => Number(r.peso_extra_kg)).find(Boolean) ?? ''),
     });
   }
 
-  async function guardarEdicion(r, e) {
-    const x = filasDeCarga({ fecha, ejercicio: e, series: 1, valor: editando.valor, peso: editando.peso });
-    if (x.error) return avisar(x.error);
-    const f = x.filas[0];
+  async function guardarEdicion(g) {
+    const valores = edicion.valores.filter((v) => v.trim());
+    if (!valores.length) return avisar('Dejá al menos una serie, o borrá el ejercicio.');
+    const filas = [];
+    for (const v of valores) {
+      const x = filasDeCarga({ fecha, ejercicio: g.ejercicio, series: 1, valor: v, peso: edicion.peso });
+      if (x.error) return avisar(x.error);
+      filas.push(x.filas[0]);
+    }
+    // La base acepta serie 1 a 4; con una sola carga o más de 4 queda sin número.
+    filas.forEach((f, i) => { f.serie = filas.length > 1 && filas.length <= 4 ? i + 1 : null; });
     try {
-      await actualizarRegistro(r.id, { repeticiones: f.repeticiones, tiempo_seg: f.tiempo_seg, peso_extra_kg: f.peso_extra_kg });
-      setEditando(null);
+      await reemplazarCargas(edicion.ids, filas);
+      setEdicion(null);
       await recargar();
-      avisar('Carga corregida.');
+      avisar(`${g.ejercicio?.nombre} corregido.`);
     } catch (err) { avisar(`No se guardó: ${err.message}`); }
   }
 
-  async function borrar(r, e) {
-    if (!confirm(`¿Borrar ${e?.nombre ?? 'esta carga'} (${valorCarga(e, r)})?`)) return;
-    try { await borrarRegistro(r.id); await recargar(); avisar('Carga borrada.'); }
+  async function borrarGrupo(g) {
+    if (!confirm(`¿Borrar ${g.ejercicio?.nombre ?? 'este ejercicio'} (${valorEj(g.ejercicio, g)}) del ${fechaCorta(fecha)}?`)) return;
+    try { await reemplazarCargas(g.cargas.map((r) => r.id), []); setEdicion(null); await recargar(); avisar('Ejercicio borrado.'); }
     catch (err) { avisar(`No se borró: ${err.message}`); }
   }
 
-  const seccionCargado = (
-    <section class="tarjeta" aria-label="Ya cargado ese día">
-      <p class="rotulo">Ya guardado el {fechaCorta(fecha)}</p>
-      {grupos.length === 0 ? <p class="sub">Nada todavía.</p> : grupos.map((g) => (
-        <div class="grupo-ej" key={g.ejercicio?.id}>
-          <div class="grupo-cabeza"><strong>{g.ejercicio?.nombre}</strong><span>{valorEj(g.ejercicio, g)}</span></div>
-          <ul class="lista">
-            {g.cargas.map((r, i) => (editando?.id === r.id ? (
-              <li key={r.id} class="editando">
-                <span class="serie">Serie {i + 1}</span>
-                <input aria-label={g.ejercicio?.medida === 'Tiempo' ? 'Tiempo (m:ss)' : 'Repeticiones'} inputMode={g.ejercicio?.medida === 'Tiempo' ? 'text' : 'numeric'} value={editando.valor} onInput={(ev) => setEditando({ ...editando, valor: ev.currentTarget.value })} />
-                <input aria-label="Peso extra (kg)" placeholder="kg" inputMode="decimal" value={editando.peso} onInput={(ev) => setEditando({ ...editando, peso: ev.currentTarget.value })} />
-                <button class="icono ok" aria-label="Guardar corrección" onClick={() => guardarEdicion(r, g.ejercicio)}><Icono nombre="ok" size={20} /></button>
-                <button class="icono" aria-label="Cancelar" onClick={() => setEditando(null)}><Icono nombre="cerrar" size={18} /></button>
-              </li>
-            ) : (
-              <li key={r.id}>
-                <span><span class="serie">Serie {i + 1}</span> {valorCarga(g.ejercicio, r)}</span>
-                <span class="botones">
-                  <button class="icono" aria-label={`Editar ${g.ejercicio?.nombre} serie ${i + 1}`} onClick={() => editar(r, g.ejercicio)}><Icono nombre="lapiz" size={18} /></button>
-                  <button class="icono" aria-label={`Borrar ${g.ejercicio?.nombre} serie ${i + 1}`} onClick={() => borrar(r, g.ejercicio)}><Icono nombre="borrar" size={18} /></button>
-                </span>
-              </li>
-            )))}
-          </ul>
-        </div>
-      ))}
-    </section>
-  );
+  const cambiarValor = (i, v) => setEdicion({ ...edicion, valores: edicion.valores.map((x, j) => (j === i ? v : x)) });
 
   return (
     <>
@@ -301,17 +340,56 @@ export function Registrar({ d, params, recargar, avisar }) {
         <Chips etiqueta="Tipo de día" opciones={['Entrenamiento', 'Descanso']} valor={tipoActual} onCambio={setTipo} />
         <p class="rotulo">Nivel</p>
         <Chips etiqueta="Nivel" opciones={[{ valor: 'Completa', texto: 'Completa' }, { valor: 'Mínima', texto: 'Mínima' }, { valor: '', texto: 'Sin marcar' }]} valor={nivelActual} onCambio={setNivel} />
+        <p class="nota">{NIVELES[nivelActual] ?? ''}</p>
       </section>
 
-      {desdeHistorial && seccionCargado}
+      {editar && (
+        <section class="tarjeta" aria-label="Lo cargado ese día">
+          <p class="rotulo">Cargado el {fechaCorta(fecha)}</p>
+          {grupos.length === 0 ? <p class="sub">Nada todavía.</p> : grupos.map((g) => {
+            const esTiempo = g.ejercicio?.medida === 'Tiempo';
+            const abierto = edicion?.ejercicioId === g.ejercicio?.id;
+            const pesos = [...new Set(g.cargas.map((r) => Number(r.peso_extra_kg)).filter(Boolean))];
+            return (
+              <div class="grupo-ej" key={g.ejercicio?.id}>
+                <div class="grupo-cabeza">
+                  <div class="crece">
+                    <strong>{g.ejercicio?.nombre}</strong>
+                    <small class="series">
+                      {g.cargas.length > 1 ? `${g.cargas.length} series: ${g.cargas.map((r) => valorCarga(g.ejercicio, r, true)).join(' + ')}` : '1 serie'}
+                      {pesos.length ? ` · con ${pesos.join('/')} kg` : ''}
+                    </small>
+                  </div>
+                  <span class="total">{valorEj(g.ejercicio, g)}</span>
+                  {!abierto && <button class="icono" aria-label={`Editar ${g.ejercicio?.nombre}`} onClick={() => empezarEdicion(g)}><Icono nombre="lapiz" size={18} /></button>}
+                  <button class="icono" aria-label={`Borrar ${g.ejercicio?.nombre}`} onClick={() => borrarGrupo(g)}><Icono nombre="borrar" size={18} /></button>
+                </div>
+                {abierto && (
+                  <div class="editor-ej">
+                    {edicion.valores.map((v, i) => (
+                      <div class="fila-serie" key={i}>
+                        <span class="serie">Serie {i + 1}</span>
+                        <input aria-label={`Serie ${i + 1}: ${esTiempo ? 'tiempo (m:ss)' : 'repeticiones'}`} inputMode={esTiempo ? 'text' : 'numeric'} placeholder={esTiempo ? '1:00' : '10'} value={v} onInput={(e) => cambiarValor(i, e.currentTarget.value)} />
+                        <button class="icono" aria-label={`Quitar serie ${i + 1}`} disabled={edicion.valores.length === 1} onClick={() => setEdicion({ ...edicion, valores: edicion.valores.filter((_, j) => j !== i) })}><Icono nombre="cerrar" size={18} /></button>
+                      </div>
+                    ))}
+                    <button type="button" class="enlace" onClick={() => setEdicion({ ...edicion, valores: [...edicion.valores, edicion.valores.at(-1) ?? ''] })}><Icono nombre="mas" size={16} /> Agregar serie</button>
+                    <label>Peso extra (kg)<input inputMode="decimal" placeholder="0" value={edicion.peso} onInput={(e) => setEdicion({ ...edicion, peso: e.currentTarget.value })} /></label>
+                    <div class="acciones">
+                      <button class="btn" onClick={() => setEdicion(null)}>Cancelar</button>
+                      <button class="btn primario" onClick={() => guardarEdicion(g)}>Guardar</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       <form class="tarjeta form" onSubmit={agregar}>
-        <p class="rotulo">Agregar ejercicio</p>
-        <label>Ejercicio
-          <select value={ejId} onChange={(e) => { setEjId(Number(e.currentTarget.value)); setValor(''); }}>
-            {d.ejercicios.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-          </select>
-        </label>
+        <p class="rotulo">{editar ? 'Sumar otro ejercicio' : 'Agregar ejercicio'}</p>
+        <SelectorEjercicio ejercicios={d.ejercicios} valor={Number(ejId)} onCambio={(id) => { setEjId(id); setValor(''); }} />
         <div class="fila">
           <div class="grupo"><span class="mini">Series</span><Stepper etiqueta="Series" valor={series} min={1} max={4} onCambio={setSeries} /></div>
           <label class="crece">{ej?.medida === 'Tiempo' ? `Tiempo${series > 1 ? ' por serie' : ''} (m:ss)` : `Repeticiones${series > 1 ? ' por serie' : ''}`}
@@ -319,7 +397,7 @@ export function Registrar({ d, params, recargar, avisar }) {
           </label>
         </div>
         <label>Peso extra (kg)<input inputMode="decimal" placeholder="0" value={peso} onInput={(e) => setPeso(e.currentTarget.value)} /></label>
-        <button class={`btn ${recien ? 'hecho' : ''}`}>{recien ? <><Icono nombre="ok" size={18} /> Agregado a la lista</> : 'Agregar a la lista'}</button>
+        <button class={`btn ${recien ? 'hecho' : ''}`}>{recien ? <><Icono nombre="ok" size={18} /> {ej?.nombre} agregado</> : `Agregar ${ej?.nombre ?? ''} a la lista`}</button>
       </form>
 
       {pendientes.length > 0 && (
@@ -337,13 +415,18 @@ export function Registrar({ d, params, recargar, avisar }) {
         </section>
       )}
 
-      <label class="tarjeta">Notas del día<textarea rows={2} placeholder="Cómo dormiste, comiste, ánimo, hombro…" value={notas} onInput={(e) => setNotas(e.currentTarget.value)} /></label>
+      <label class="tarjeta">{editar ? 'Notas del día' : 'Notas'}<textarea rows={2} placeholder="Cómo dormiste, comiste, ánimo, hombro…" value={notas} onInput={(e) => setNotas(e.currentTarget.value)} /></label>
       {error && <p class="error" role="alert">{error}</p>}
       <button class="btn primario ancho" disabled={guardando} onClick={guardar}>
         {guardando ? 'Guardando…' : pendientes.length ? `Guardar (${pendientes.length})` : 'Guardar'}
       </button>
 
-      {!desdeHistorial && seccionCargado}
+      {!editar && grupos.length > 0 && (
+        <p class="nota centro">
+          El {fechaCorta(fecha).slice(0, 5)} ya guardaste {grupos.length} {grupos.length === 1 ? 'ejercicio' : 'ejercicios'}.{' '}
+          <a href={`#/registrar?fecha=${fecha}&desde=historial`}>Ver o corregir</a>
+        </p>
+      )}
     </>
   );
 }

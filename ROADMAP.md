@@ -5,7 +5,7 @@ Actualizado: 15/12/2026.
 ## Iteración 1 (esta): base testeable
 - Cuentas con usuario y contraseña, sin mail; sesión abierta hasta Cerrar sesión.
 - **Hoy:** fecha, tipo de día, racha, progreso de la mínima, semana D–S, casilla de hombro en días fijos, "Hoy no puedo", "Hice otro deporte".
-- **Registrar** por formulario: ejercicio, series (1–4), repeticiones o tiempo, peso extra, notas, tipo de día y nivel. Ver y borrar lo cargado. Cargar días anteriores.
+- **Registrar** por formulario: ejercicio (buscador alfabético con sinónimos), series (1–4), repeticiones o tiempo, peso extra, notas, tipo de día y nivel. Cargar días anteriores. Desde el Historial se edita o borra cada ejercicio entero de un día.
 - **Historial:** racha, semana, totales de la semana, mejor serie de dominadas, últimos 14 días.
 - **Otro deporte** y **No pude entrenar:** anotan el día (sin reglas de postergación todavía).
 - Días vacíos completados al abrir ("sin actividad"); botón Actualizar (datos + versión nueva).

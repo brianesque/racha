@@ -185,7 +185,7 @@ export function premioRacha(dias) {
   return { logrado, proximo, faltan: proximo ? proximo - dias : 0 };
 }
 
-// Cargas de un día agrupadas por ejercicio, en el orden en que se cargaron.
+// Cargas de un día agrupadas por ejercicio (orden alfabético); dentro de cada uno, en el orden en que se cargaron.
 export function detalleDia(registros, ejercicios) {
   const grupos = new Map();
   for (const r of registros) {
@@ -197,5 +197,5 @@ export function detalleDia(registros, ejercicios) {
     g.rep += r.repeticiones || 0;
     g.seg += r.tiempo_seg || 0;
   }
-  return [...grupos.values()];
+  return [...grupos.values()].sort((a, b) => (a.ejercicio?.nombre ?? '').localeCompare(b.ejercicio?.nombre ?? '', 'es'));
 }

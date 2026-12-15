@@ -3,10 +3,10 @@ import { hoyISO, sumarDias } from './logic.js';
 
 const hoy = hoyISO();
 const ejercicios = [
-  [1, 'Escápula (colgado en barra)', 'Repeticiones'], [2, 'Flexiones', 'Repeticiones'], [3, 'Plancha', 'Tiempo'],
+  [1, 'Escápula (colgado en barra)', 'Repeticiones'], [2, 'Flexiones', 'Repeticiones', ['flexión', 'lagartijas']], [3, 'Plancha', 'Tiempo'],
   [4, 'Abdominales bajos', 'Repeticiones'], [5, 'Sentadilla isométrica', 'Tiempo'], [6, 'Trote', 'Tiempo'],
   [7, 'Dominadas', 'Repeticiones'], [8, 'Chin-ups', 'Repeticiones'],
-].map(([id, nombre, medida]) => ({ id, nombre, medida }));
+].map(([id, nombre, medida, sinonimos = []]) => ({ id, nombre, medida, sinonimos }));
 let id = 100;
 const r = (dias, ej, rep, seg) => ({ id: id++, fecha: sumarDias(hoy, -dias), ejercicio_id: ej, repeticiones: rep, tiempo_seg: seg, peso_extra_kg: 0, serie: null });
 const estado = {
@@ -29,6 +29,9 @@ export const demo = {
     estado.dias.push({ fecha, tipo_dia: 'Descanso', entrene: false, ...existente, ...cambios, sin_actividad: false });
   },
   guardarRegistros: async (filas) => { for (const f of filas) estado.registros.push({ id: id++, ...f }); },
-  actualizarRegistro: async (rid, c) => { estado.registros = estado.registros.map((x) => (x.id === rid ? { ...x, ...c } : x)); },
+  reemplazarCargas: async (ids, filas) => {
+    estado.registros = estado.registros.filter((x) => !ids.includes(x.id));
+    for (const f of filas) estado.registros.push({ id: id++, ...f });
+  },
   borrarRegistro: async (rid) => { estado.registros = estado.registros.filter((x) => x.id !== rid); },
 };

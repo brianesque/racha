@@ -92,8 +92,11 @@ async function guardarRegistros_real(filas) {
   revisar(await sb.from('registros').insert(filas));
 }
 
-async function actualizarRegistro_real(id, cambios) {
-  revisar(await sb.from('registros').update(cambios).eq('id', id));
+// Reemplaza las cargas de un ejercicio: primero inserta las nuevas y después borra las viejas,
+// así si algo falla no se pierde lo que había.
+async function reemplazarCargas_real(idsViejos, filasNuevas) {
+  if (filasNuevas.length) revisar(await sb.from('registros').insert(filasNuevas));
+  if (idsViejos.length) revisar(await sb.from('registros').delete().in('id', idsViejos));
 }
 
 async function borrarRegistro_real(id) {
@@ -105,4 +108,4 @@ export const completarDiasVacios = DEMO ? demo.completarDiasVacios : completarDi
 export const guardarDia = DEMO ? demo.guardarDia : guardarDia_real;
 export const guardarRegistros = DEMO ? demo.guardarRegistros : guardarRegistros_real;
 export const borrarRegistro = DEMO ? demo.borrarRegistro : borrarRegistro_real;
-export const actualizarRegistro = DEMO ? demo.actualizarRegistro : actualizarRegistro_real;
+export const reemplazarCargas = DEMO ? demo.reemplazarCargas : reemplazarCargas_real;
