@@ -139,6 +139,7 @@ function App() {
             <nav>
               {['hoy', 'entrenar', 'registrar', 'historial'].map((r) => <a key={r} href={`#/${r}`}>{PANTALLAS[r].titulo}</a>)}
               <hr />
+              <a href="#/registrar?voz=1">Contar lo que hice</a>
               <a href="#/rutinas">Rutinas</a>
               <a href="#/otro-deporte">Hice otro deporte</a>
               <a href="#/no-pude">No pude entrenar</a>

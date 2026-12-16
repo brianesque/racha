@@ -1,12 +1,11 @@
 // Solo en desarrollo (?demo): datos en memoria para revisar pantallas sin backend.
 import { hoyISO, sumarDias } from './logic.js';
+import { CATALOGO } from '../tests/catalogo.js';
 
 const hoy = hoyISO();
-const ejercicios = [
-  [1, 'Escápula (colgado en barra)', 'Repeticiones'], [2, 'Flexiones', 'Repeticiones', ['flexión', 'lagartijas']], [3, 'Plancha', 'Tiempo'],
-  [4, 'Abdominales bajos', 'Repeticiones'], [5, 'Sentadilla isométrica', 'Tiempo'], [6, 'Trote', 'Tiempo'],
-  [7, 'Dominadas', 'Repeticiones'], [8, 'Chin-ups', 'Repeticiones'],
-].map(([id, nombre, medida, sinonimos = []]) => ({ id, nombre, medida, sinonimos }));
+const ZONA = { 1: 'Tren superior', 2: 'Tren superior', 3: 'Core', 4: 'Core', 5: 'Tren inferior', 6: 'Cardio', 7: 'Tren superior', 8: 'Tren superior' };
+const zonaDe = (id) => ZONA[id] ?? (id <= 30 ? 'Tren superior' : id <= 38 ? 'Tren inferior' : id <= 43 ? 'Core' : id <= 45 ? 'Cardio' : id <= 48 ? 'Equilibrio' : 'Elongación');
+const ejercicios = CATALOGO.map((e) => ({ ...e, zona: zonaDe(e.id) }));
 let id = 100;
 const r = (dias, ej, rep, seg) => ({ id: id++, fecha: sumarDias(hoy, -dias), ejercicio_id: ej, repeticiones: rep, tiempo_seg: seg, peso_extra_kg: 0, serie: null });
 const estado = {

@@ -29,6 +29,7 @@ const trazos = {
   saltar: <path d="M6 5l8 7-8 7zM18 5v14" />,
   abajo: <path d="M6 9l6 6 6-6" />,
   lapiz: <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />,
+  mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>,
   medalla: <path d="M8 3h8l-2 6h-4zM12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 12.5l1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2L9 14.8l2-.3z" />,
 };
 

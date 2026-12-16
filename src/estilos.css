@@ -275,3 +275,19 @@ details summary { cursor: pointer; color: var(--gris); font-size: 14px; padding:
 .aviso-chico.deporte { background: #E4EEE8; border: 1px solid #C9D9CF; color: #1F4D3A; }
 .aviso-chico .icono { color: inherit; }
 .detalle .avisos-chicos { margin: 4px 0; }
+
+/* Dictado y charla guiada */
+.dictado { display: grid; gap: 10px; }
+.charla { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+.burbuja { margin: 0; padding: 8px 12px; border-radius: 14px; font-size: 15px; line-height: 1.35; max-width: 88%; }
+.burbuja.de-vos { justify-self: end; background: var(--tinta); color: var(--tiza); border-bottom-right-radius: 4px; }
+.burbuja.de-app { justify-self: start; background: var(--arena); color: var(--tinta); border-bottom-left-radius: 4px; }
+.fila-dictado { display: flex; gap: 8px; align-items: flex-end; }
+.fila-dictado textarea { flex: 1; min-height: 48px; resize: none; }
+.fila-dictado .btn { flex: none; }
+.icono.mic { width: 48px; height: 48px; border: 1px solid var(--linea); border-radius: 12px; }
+.icono.mic.activo { background: var(--brasa); color: #fff; border-color: var(--brasa); animation: latido 1.2s ease-in-out infinite; }
+@keyframes latido { 50% { opacity: .65; } }
+.zonas { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
+.zonas::-webkit-scrollbar { display: none; }
+.chip.chico { min-height: 34px; padding: 0 12px; font-size: 14px; flex: none; }

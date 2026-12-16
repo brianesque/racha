@@ -40,13 +40,18 @@ Falta (depende de Brian):
 - Enfermedad o lesión: pausa indefinida sin acumular; botón "Ya puedo volver" que empieza con la mínima (propuesta, a confirmar). Definir si la pausa congela la racha.
 - Con cansancio alto en Otro deporte, sugerir una rutina más suave al día siguiente.
 
-### 4. Voz y conversación
-- Dictado del iPhone (micrófono del teclado) + intérprete propio de frases: ejercicio + número + unidad, "tres series de siete", "con cinco kilos", varios unidos con "y"/"luego".
-- Confirmar antes de guardar ("Sí, guardar" / "Corregir"). Si dice "dominadas" a secas, preguntar la variante.
-- Usar los sinónimos del catálogo (columna `sinonimos`).
-- Campo de texto libre en Registrar ("Contá lo que hiciste") con el mismo intérprete.
-- Respuestas que comparan con tus datos (contra el día anterior y la semana).
-- Botón Hablar en Hoy y en el menú.
+### 4. Voz y conversación — en prueba desde el 16/12
+Decidido con Brian: dictado del teclado + botón de voz propio si el iPhone lo permite; charla guiada sin IA (gratis); respuestas solo en texto; en Registrar con botón "Contar lo que hice" en Hoy y en el menú.
+Hecho:
+- "Contá lo que hiciste" arriba de Registrar: entiende ejercicio + número + unidad, "tres series de siete", "3x10", "8, 7 y 6" (series distintas), "con cinco kilos", "1:30", "minuto y medio", "media hora", varios unidos con "y", comas o "luego". "Ayer" o "anteayer" cambian el día.
+- Lo entendido va a "Por guardar" (corregible con el lápiz) y no se guarda hasta tocar Guardar.
+- Pregunta lo que falta: variante ("dominadas" o "abdominales" a secas), cantidad, o segundos/minutos si el número no tiene unidad. Se responde con botones o dictando ("agarre ancho", "la segunda", "normales"). Flexiones y plancha a secas (de la mínima) no preguntan.
+- Busca por nombre y sinónimos. Lo que no reconoce lo dice ("No entendí: «10 burpees»").
+- Compara con el día anterior y la semana al anotar. Responde: "¿cómo va la racha?", "¿qué hice ayer?", "¿cuántas X hoy/ayer/esta semana/la semana pasada?", "¿mejor serie de X?".
+- Botón de micrófono propio: aparece si el navegador lo ofrece; si falla, se oculta solo y avisa.
+- Buscador de ejercicios con filtro por zona (Superior, Inferior, Core, Cardio, Equilibrio, Elongación).
+A verificar en el iPhone: si el micrófono propio anda en la app instalada (iOS 27.2.1; un reporte no oficial dice que sí desde 26.6), y si al usarlo se corta la música.
+Más adelante (si hace falta): charla libre con IA (Gemini tiene plan gratis, con límites a verificar y datos por Google).
 
 ### 5. Avisos, exportación y mantenimiento
 - Push si pasan 4–5 días sin entrenar (iOS 16.4+, app agregada a inicio). VAPID propio desde GitHub Actions o OneSignal. A verificar en el iPhone.
@@ -58,7 +63,7 @@ Falta (depende de Brian):
 
 ### Catálogo y datos
 - Listado completo de ejercicios con nombres y sinónimos (lo pasa Brian).
-- Separar el buscador de ejercicios por grupo muscular y otros filtros.
+- Separar el buscador de ejercicios por grupo muscular y otros filtros (por zona: hecho el 16/12).
 - Variantes de dominadas (chin-up, agarre ancho, agarre frontal).
 - Definir "mejor serie estable" de dominadas (por ejemplo, el mínimo de las mejores series de las últimas 3 sesiones).
 - Ejercicios del plan de Yam (sentadillas, mountain climbers, L-sit, equilibrio) y rondas completadas.

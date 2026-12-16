@@ -5,7 +5,16 @@ import {
   hoyISO, premioRacha, progresoMinima, semana, sumarDias, tipoProgramado, totalesSemana,
 } from './logic.js';
 import { FilaRutina, rutinasParaHoy } from './entrenar.jsx';
+import { Dictado } from './hablar.jsx';
 import { borrarDeporte, crearCuenta, guardarDeporte, guardarDia, guardarRegistros, iniciarSesion, reemplazarCargas } from './data.js';
+
+// "3 × 10 rep con 5 kg", "8 + 7 + 6 rep", "1:30"
+const detallePendiente = (p) => {
+  const vals = p.filas.map((f) => (p.ej.medida === 'Tiempo' ? formatoTiempo(f.tiempo_seg) : f.repeticiones));
+  const iguales = vals.every((v) => v === vals[0]);
+  const cuerpo = vals.length > 1 ? (iguales ? `${vals.length} × ${vals[0]}` : vals.join(' + ')) : `${vals[0]}`;
+  return `${cuerpo}${p.ej.medida === 'Tiempo' ? '' : ' rep'}${p.filas[0].peso_extra_kg ? ` con ${p.filas[0].peso_extra_kg} kg` : ''}`;
+};
 
 const ir = (ruta) => { location.hash = `#/${ruta}`; };
 const valorEj = (ej, t) => (ej?.medida === 'Tiempo' ? formatoTiempo(t.seg) : `${t.rep} rep`);
@@ -240,6 +249,8 @@ export function Hoy({ d, recargar, avisar }) {
         </div>
       </section>
 
+      <button class="btn secundario ancho" onClick={() => ir('registrar?voz=1')}><Icono nombre="mic" size={18} /> Contar lo que hice</button>
+
       <section class="tarjeta" aria-label="Semana">
         <Semana dias={sem} enlazar />
         <p class="sub">Esta semana: {fijosCumplidos(sem)} de 3 días fijos (domingo, martes y jueves). Tocá un día para ver el detalle.</p>
@@ -269,18 +280,27 @@ const NIVELES = {
 };
 const sinTildes = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+const ZONAS = [
+  { valor: 'Tren superior', texto: 'Superior' }, { valor: 'Tren inferior', texto: 'Inferior' }, { valor: 'Core', texto: 'Core' },
+  { valor: 'Cardio', texto: 'Cardio' }, { valor: 'Equilibrio', texto: 'Equilibrio' }, { valor: 'Elongación', texto: 'Elongación' },
+];
+
 // Lista de ejercicios en orden alfabético, con búsqueda por nombre o sinónimo.
 // El campo muestra el ejercicio elegido; al tocarlo se vacía para buscar y aparece la lista.
 export function SelectorEjercicio({ ejercicios, valor, onCambio, opcional = false, etiqueta = 'Ejercicio' }) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState('');
+  const [zona, setZona] = useState(null);
   const campo = useRef(null);
   const cierre = useRef(null);
   useEffect(() => () => clearTimeout(cierre.current), []);
   const ordenados = [...ejercicios].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const q = sinTildes(busqueda.trim());
-  const filtrados = q ? ordenados.filter((e) => [e.nombre, ...(e.sinonimos ?? [])].some((t) => sinTildes(t).includes(q))) : ordenados;
-  const lista = opcional && !q ? [{ id: 0, nombre: 'Sin ejercicio' }, ...filtrados] : filtrados;
+  const zonas = ZONAS.filter((z) => ejercicios.some((e) => e.zona === z.valor));
+  const filtrados = ordenados
+    .filter((e) => !zona || e.zona === zona)
+    .filter((e) => !q || [e.nombre, ...(e.sinonimos ?? [])].some((t) => sinTildes(t).includes(q)));
+  const lista = opcional && !q && !zona ? [{ id: 0, nombre: 'Sin ejercicio' }, ...filtrados] : filtrados;
   const elegido = ejercicios.find((e) => e.id === valor) ?? (opcional ? { id: 0, nombre: 'Sin ejercicio' } : null);
   const elegir = (id) => { clearTimeout(cierre.current); onCambio(id); setBusqueda(''); setAbierto(false); campo.current?.blur(); };
 
@@ -301,6 +321,14 @@ export function SelectorEjercicio({ ejercicios, valor, onCambio, opcional = fals
           {!abierto && <span class="cambiar" aria-hidden="true">Cambiar</span>}
         </span>
       </label>
+      {abierto && zonas.length > 1 && (
+        <div class="zonas" role="group" aria-label="Filtrar por zona">
+          {[{ valor: null, texto: 'Todos' }, ...zonas].map((z) => (
+            <button type="button" key={z.texto} class={`chip chico ${zona === z.valor ? 'activo' : ''}`} aria-pressed={zona === z.valor}
+              onMouseDown={(ev) => ev.preventDefault()} onClick={() => { clearTimeout(cierre.current); setZona(z.valor); campo.current?.focus(); }}>{z.texto}</button>
+          ))}
+        </div>
+      )}
       {abierto && (
         <ul class="opciones-ej" id="opciones-ej" role="listbox" aria-label="Ejercicios">
           {lista.map((e) => (
@@ -311,7 +339,7 @@ export function SelectorEjercicio({ ejercicios, valor, onCambio, opcional = fals
               </button>
             </li>
           ))}
-          {!lista.length && <li class="sub vacio-ej">No hay ejercicios con “{busqueda}”.</li>}
+          {!lista.length && <li class="sub vacio-ej">No hay ejercicios{busqueda ? ` con “${busqueda}”` : ''}{zona ? ` en ${zona}` : ''}.</li>}
         </ul>
       )}
     </div>
@@ -373,7 +401,21 @@ export function Registrar({ d, params, recargar, avisar }) {
     setPendientes(pendientes.filter((x) => x !== p));
     setEjId(p.ej.id); setSeries(Math.min(p.series, 4)); setValor(p.valor ?? ''); setPeso(p.peso ?? '');
     formulario.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    avisar('Corregilo y tocá Agregar de nuevo.');
+    const distintas = new Set(p.filas.map((f) => f.repeticiones ?? f.tiempo_seg)).size > 1;
+    avisar(distintas ? `Eran series distintas (${detallePendiente(p)}). Corregilo y tocá Agregar de nuevo.` : 'Corregilo y tocá Agregar de nuevo.');
+  }
+
+  // Lo que entiende el dictado se suma a la lista.
+  function agregarDictado(nuevos) {
+    setPendientes((prev) => [...prev, ...nuevos]);
+    setRecien(nuevos.at(-1).clave);
+    clearTimeout(temporizador.current);
+    temporizador.current = setTimeout(() => setRecien(null), 1800);
+  }
+  function fechaDictada(delta) {
+    const f = sumarDias(hoy, delta);
+    cambiarFecha(f);
+    return `Lo cargo para el ${fechaCorta(f).slice(0, 5)}.`;
   }
 
   function agregar(e) {
@@ -469,6 +511,8 @@ export function Registrar({ d, params, recargar, avisar }) {
         </>
       )}
 
+      <Dictado d={d} fecha={fecha} hoy={hoy} editar={editar} onAgregar={agregarDictado} onFecha={fechaDictada} autofoco={params?.voz === '1'} />
+
       {editar && (
         <section class="tarjeta" aria-label="Lo cargado ese día">
           <p class="rotulo">Cargado el {fechaCorta(fecha)}</p>
@@ -542,7 +586,7 @@ export function Registrar({ d, params, recargar, avisar }) {
           <ol class="lista-armada">
             {pendientes.map((p) => (
               <li key={p.clave} class={p.clave === recien ? 'nuevo' : ''}>
-                <span class="crece">{p.ej.nombre}: {p.series > 1 ? `${p.series} × ` : ''}{p.ej.medida === 'Tiempo' ? formatoTiempo(p.filas[0].tiempo_seg) : `${p.filas[0].repeticiones} rep`}{p.filas[0].peso_extra_kg ? ` con ${p.filas[0].peso_extra_kg} kg` : ''}</span>
+                <span class="crece">{p.ej.nombre}: {detallePendiente(p)}</span>
                 <button class="icono" aria-label={`Corregir ${p.ej.nombre}`} onClick={() => corregirPendiente(p)}><Icono nombre="lapiz" size={18} /></button>
                 <button class="icono" aria-label={`Quitar ${p.ej.nombre}`} onClick={() => setPendientes(pendientes.filter((x) => x !== p))}><Icono nombre="borrar" size={18} /></button>
               </li>
