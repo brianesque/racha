@@ -18,15 +18,17 @@ Actualizado: 15/12/2026.
 
 ## Próximas iteraciones
 
-### 2. Rutinas y timer — hecho el 16/12 salvo los datos
+### 2. Rutinas y timer — cerrada el 16/12 (faltan solo los datos de Brian)
 Hecho:
 - Timer modo **Tiempo** (trabajo/descanso/rondas, ejercicio opcional) y modo **Rondas** (circuito tipo 5-10-15 con contador y tiempo límite).
-- Cuenta previa (sin/5/10 s), pitidos en los últimos 3 s, aviso a mitad, voz con el nombre del ejercicio, pantalla encendida, pausa al salir de la app, opciones recordadas.
+- Modo **Cronómetro**: una cuenta regresiva sin rondas, con pitido al terminar y aviso a mitad.
+- Cuenta previa (sin/5/10 s), 3-2-1, aviso a mitad (tres toques ásperos), pantalla encendida, opciones recordadas. Sin voz. Los pitidos se mezclan con la música. El reloj sigue al salir de la app y "Terminar acá" corta todo el sonido.
 - Rutinas en la base (comunes o por usuario), pantalla Rutinas (Para hoy + biblioteca Todas/Afuera/Casa), rutina guiada serie por serie (con tiempo o "Listo" para repeticiones).
 - "Para hoy" en Hoy: Plan A/B en días de entrenamiento, rutinas de descanso en días de descanso, y la mínima si falta. "Cambiar rutina" y "Cargar sin cronómetro".
 - Al terminar, lo hecho pasa a Registrar para revisar y guardar (con el nivel de la rutina).
 - Aviso si la rutina repite el grupo muscular de ayer. Nota fija de hombro en cada rutina.
 - Rutinas en el menú.
+- Rondas QA del 16/12: circuito editable, Registrar con tipo y nivel compactos, cancelar o editar viaje/enfermedad desde Hoy e Historial, días de la semana que abren su detalle, varios otros deportes por día (tabla `otros_deportes`) editables y borrables desde Hoy, Historial y la edición del día, cansancio opcional, Guardar de la edición del día que siempre funciona y fecha fija al editar.
 
 Falta (depende de Brian):
 - Cargar las rutinas reales (Plan A, Plan B, descanso, Yam) y los ejercicios que usen, con grupo muscular. Se cargan por SQL en `rutinas` y `rutina_pasos`.

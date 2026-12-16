@@ -394,13 +394,20 @@ export function Registrar({ d, params, recargar, avisar }) {
     setError('');
     const filas = pendientes.flatMap((p) => p.filas.map((f) => ({ ...f, fecha })));
     const notasCambiaron = editar ? notas.trim() !== (dia?.notas ?? '').trim() : notas.trim() !== '';
-    if (!filas.length && !notasCambiaron && tipo == null && nivel == null) return setError('No hay nada para guardar.');
+    const diaCambio = filas.length > 0 || notasCambiaron || tipo != null || nivel != null;
+    // Al editar un día, Guardar siempre cierra: lo que se borró o corrigió en la lista ya quedó guardado.
+    if (!editar && !diaCambio) return setError('No hay nada para guardar.');
     // En edición las notas se reemplazan; al cargar algo nuevo se suman a las que ya había.
     const notasFinal = editar ? notas.trim() || null : [dia?.notas, notas.trim()].filter(Boolean).join('\n') || null;
     setGuardando(true);
     try {
+      // Un ejercicio abierto para corregir se guarda también.
+      if (edicion) {
+        const g = grupos.find((x) => x.ejercicio?.id === edicion.ejercicioId);
+        if (g && !(await guardarEdicion(g, false))) { setGuardando(false); return; }
+      }
       await guardarRegistros(filas);
-      await guardarDia(fecha, {
+      if (diaCambio) await guardarDia(fecha, {
         tipo_dia: tipoActual,
         entrene: filas.length > 0 || cargados.length > 0,
         nivel: nivelActual || null,
@@ -408,7 +415,7 @@ export function Registrar({ d, params, recargar, avisar }) {
       }, dia);
       await recargar();
       avisar('Guardado.');
-      ir(editar ? 'historial' : 'hoy');
+      ir(editar ? `historial?dia=${fecha}` : 'hoy');
     } catch (err) {
       setError(`No se guardó: ${err.message}`);
       setGuardando(false);
@@ -425,13 +432,14 @@ export function Registrar({ d, params, recargar, avisar }) {
     });
   }
 
-  async function guardarEdicion(g) {
+  // Devuelve true si guardó. solo: guardado desde el botón del ejercicio (recarga y avisa).
+  async function guardarEdicion(g, solo = true) {
     const valores = edicion.valores.filter((v) => v.trim());
-    if (!valores.length) return avisar('Dejá al menos una serie, o borrá el ejercicio.');
+    if (!valores.length) { avisar('Dejá al menos una serie, o borrá el ejercicio.'); return false; }
     const filas = [];
     for (const v of valores) {
       const x = filasDeCarga({ fecha, ejercicio: g.ejercicio, series: 1, valor: v, peso: edicion.peso });
-      if (x.error) return avisar(x.error);
+      if (x.error) { avisar(x.error); return false; }
       filas.push(x.filas[0]);
     }
     // La base acepta serie 1 a 4; con una sola carga o más de 4 queda sin número.
@@ -439,9 +447,9 @@ export function Registrar({ d, params, recargar, avisar }) {
     try {
       await reemplazarCargas(edicion.ids, filas);
       setEdicion(null);
-      await recargar();
-      avisar(`${g.ejercicio?.nombre} corregido.`);
-    } catch (err) { avisar(`No se guardó: ${err.message}`); }
+      if (solo) { await recargar(); avisar(`${g.ejercicio?.nombre} corregido.`); }
+      return true;
+    } catch (err) { avisar(`No se guardó: ${err.message}`); return false; }
   }
 
   async function borrarGrupo(g) {
@@ -454,8 +462,12 @@ export function Registrar({ d, params, recargar, avisar }) {
 
   return (
     <>
-      <label class="campo-fecha">Día<input type="date" value={fecha} max={hoy} onChange={(e) => cambiarFecha(e.currentTarget.value)} /></label>
-      <p class="sub">{fechaLarga(fecha)}</p>
+      {editar ? <h2 class="dia-fijo">{fechaLarga(fecha)}</h2> : (
+        <>
+          <label class="campo-fecha">Día<input type="date" value={fecha} max={hoy} onChange={(e) => cambiarFecha(e.currentTarget.value)} /></label>
+          <p class="sub">{fechaLarga(fecha)}</p>
+        </>
+      )}
 
       {editar && (
         <section class="tarjeta" aria-label="Lo cargado ese día">
