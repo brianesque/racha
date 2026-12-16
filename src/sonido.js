@@ -6,6 +6,7 @@
 
 let ctx = null;
 let agendados = [];
+let canal = null; // todo lo agendado pasa por acá: al cancelar se desconecta y no suena nada más
 
 export function prepararAudio() {
   try {
@@ -24,7 +25,7 @@ function despertar() {
   try { if (ctx && ctx.state !== 'running') ctx.resume(); } catch { /* nada */ }
 }
 
-function tono(t, frecuencia, duracion, volumen = 0.8, forma = 'sine') {
+function tono(t, frecuencia, duracion, volumen = 0.8, forma = 'sine', destino = null) {
   if (!ctx) return null;
   const o = ctx.createOscillator();
   const g = ctx.createGain();
@@ -34,7 +35,7 @@ function tono(t, frecuencia, duracion, volumen = 0.8, forma = 'sine') {
   g.gain.exponentialRampToValueAtTime(Math.max(volumen, 0.0002), t + 0.01);
   g.gain.setValueAtTime(Math.max(volumen, 0.0002), t + duracion * 0.7);
   g.gain.exponentialRampToValueAtTime(0.0001, t + duracion);
-  o.connect(g).connect(ctx.destination);
+  o.connect(g).connect(destino ?? ctx.destination);
   o.start(t);
   o.stop(t + duracion + 0.05);
   return o;
@@ -51,9 +52,9 @@ const SONIDOS = {
   ronda: [[0, 990, 0.1]],
 };
 
-function sonarEn(t, nombre, lista) {
+function sonarEn(t, nombre, lista, destino = null) {
   for (const [d, f, dur, forma, vol = 0.8] of SONIDOS[nombre] ?? []) {
-    const o = tono(t + d, f, dur, vol, forma);
+    const o = tono(t + d, f, dur, vol, forma, destino);
     if (o && lista) lista.push(o);
   }
 }
@@ -63,17 +64,20 @@ export function agendar(plan) {
   cancelar();
   if (!ctx) return;
   despertar();
+  canal = ctx.createGain();
+  canal.connect(ctx.destination);
   const ahora = Date.now();
   const base = ctx.currentTime + 0.02;
   for (const x of plan) {
     const t = base + (x.en - ahora) / 1000;
     if (t < base - 0.05) continue;
-    sonarEn(Math.max(t, base), x.sonido, agendados);
+    sonarEn(Math.max(t, base), x.sonido, agendados, canal);
   }
 }
 
 export function cancelar() {
-  for (const o of agendados) { try { o.stop(); } catch { /* ya sonó */ } }
+  if (canal) { try { canal.gain.value = 0; canal.disconnect(); } catch { /* ya estaba */ } canal = null; }
+  for (const o of agendados) { try { o.stop(); o.disconnect(); } catch { /* ya sonó */ } }
   agendados = [];
 }
 

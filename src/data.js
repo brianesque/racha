@@ -44,15 +44,16 @@ function revisar({ data, error }) {
 
 // Trae todo lo del usuario. Con pocos datos alcanza; más adelante se pagina.
 async function cargarTodo_real() {
-  const [ejercicios, registros, dias, perfil, rutinas] = await Promise.all([
+  const [ejercicios, registros, dias, perfil, rutinas, deportes] = await Promise.all([
     sb.from('ejercicios').select('*').order('id').then(revisar),
     sb.from('registros').select('*').order('fecha').order('id').then(revisar),
     sb.from('dias').select('*').order('fecha').then(revisar),
     sb.from('perfiles').select('usuario').maybeSingle().then(revisar),
     sb.from('rutinas').select('*, pasos:rutina_pasos(*)').order('orden').order('nombre').then(revisar),
+    sb.from('otros_deportes').select('*').order('fecha').order('id').then(revisar),
   ]);
   for (const r of rutinas) r.pasos.sort((a, b) => a.orden - b.orden);
-  return { ejercicios, registros, dias, rutinas, usuario: perfil?.usuario ?? '' };
+  return { ejercicios, registros, dias, rutinas, deportes, usuario: perfil?.usuario ?? '' };
 }
 
 // Al abrir: completa los días anteriores sin fila (los vacíos quedan "sin actividad").
@@ -101,6 +102,15 @@ async function reemplazarCargas_real(idsViejos, filasNuevas) {
   if (idsViejos.length) revisar(await sb.from('registros').delete().in('id', idsViejos));
 }
 
+// Otro deporte: varios por día. Con id actualiza, sin id crea.
+async function guardarDeporte_real({ id, fecha, deporte, cansancio }) {
+  if (id) revisar(await sb.from('otros_deportes').update({ deporte, cansancio }).eq('id', id));
+  else revisar(await sb.from('otros_deportes').insert({ fecha, deporte, cansancio }));
+}
+async function borrarDeporte_real(id) {
+  revisar(await sb.from('otros_deportes').delete().eq('id', id));
+}
+
 async function borrarRegistro_real(id) {
   revisar(await sb.from('registros').delete().eq('id', id));
 }
@@ -111,3 +121,5 @@ export const guardarDia = DEMO ? demo.guardarDia : guardarDia_real;
 export const guardarRegistros = DEMO ? demo.guardarRegistros : guardarRegistros_real;
 export const borrarRegistro = DEMO ? demo.borrarRegistro : borrarRegistro_real;
 export const reemplazarCargas = DEMO ? demo.reemplazarCargas : reemplazarCargas_real;
+export const guardarDeporte = DEMO ? demo.guardarDeporte : guardarDeporte_real;
+export const borrarDeporte = DEMO ? demo.borrarDeporte : borrarDeporte_real;

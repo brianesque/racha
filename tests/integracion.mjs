@@ -51,6 +51,18 @@ await b.from('rutinas').delete().eq('id', comunes[0]?.id ?? 0);
 ok(((await a.from('rutinas').select('id').is('usuario_id', null)).data ?? []).length === comunes.length, 'nadie borra las rutinas comunes');
 await a.from('rutinas').delete().eq('usuario_id', idA);
 
+// otros deportes: varios por día, solo del dueño
+const d1 = await a.from('otros_deportes').insert({ fecha: '2026-12-15', deporte: 'Bici', cansancio: 5 }).select().single();
+const d2 = await a.from('otros_deportes').insert({ fecha: '2026-12-15', deporte: 'Fútbol' }).select().single();
+ok(!d1.error && !d2.error, 'A carga dos deportes el mismo día');
+ok(((await b.from('otros_deportes').select('*').eq('id', d1.data?.id ?? 0)).data ?? []).length === 0, 'B no ve los deportes de A');
+await b.from('otros_deportes').delete().eq('id', d1.data?.id ?? 0);
+ok(((await a.from('otros_deportes').select('id').eq('fecha', '2026-12-15')).data ?? []).length === 2, 'B no borra los deportes de A');
+ok(!(await a.from('otros_deportes').update({ cansancio: 7 }).eq('id', d1.data?.id ?? 0)).error, 'A edita su deporte');
+await a.from('otros_deportes').delete().eq('id', d1.data?.id ?? 0);
+ok(((await a.from('otros_deportes').select('id').eq('fecha', '2026-12-15')).data ?? []).length === 1, 'A borra su deporte');
+await a.from('otros_deportes').delete().gte('id', 0);
+
 // limpieza
 await a.from('registros').delete().gte('id', 0); await a.from('dias').delete().gte('fecha', '2000-01-01');
 console.log(fallas ? `${fallas} FALLAS` : 'todo OK'); process.exit(fallas ? 1 : 0);

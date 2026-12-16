@@ -13,6 +13,7 @@ const estado = {
   ejercicios,
   registros: [r(2, 2, 40), r(2, 3, null, 150), r(2, 5, null, 60), r(1, 2, 60), r(1, 3, null, 120), r(1, 5, null, 90), r(1, 7, 7), r(0, 2, 20)],
   dias: [{ fecha: sumarDias(hoy, -3), tipo_dia: 'Otro deporte', deporte: 'Vóley playa', cansancio: 6, entrene: false }],
+  deportes: [{ id: 900, fecha: sumarDias(hoy, -3), deporte: 'Vóley playa', cansancio: 6 }],
   usuario: 'demo',
   rutinas: [
     { id: 1, nombre: 'Mínima de 5 minutos', descripcion: '1 min de plancha, 40 flexiones, 1 min de sentadilla isométrica', lugar: 'Casa', plan: null, para: 'cualquiera', tipo: 'series', minutos: 5, nivel: 'Mínima', orden: 1,
@@ -41,5 +42,10 @@ export const demo = {
     estado.registros = estado.registros.filter((x) => !ids.includes(x.id));
     for (const f of filas) estado.registros.push({ id: id++, ...f });
   },
+  guardarDeporte: async (x) => {
+    if (x.id) estado.deportes = estado.deportes.map((y) => (y.id === x.id ? { ...y, ...x } : y));
+    else estado.deportes.push({ ...x, id: id++ });
+  },
+  borrarDeporte: async (did) => { estado.deportes = estado.deportes.filter((y) => y.id !== did); },
   borrarRegistro: async (rid) => { estado.registros = estado.registros.filter((x) => x.id !== rid); },
 };

@@ -117,7 +117,7 @@ export function diasACompletar({ primeraFecha, hoy, fechasDias, fechasRegistros 
 }
 
 // Semana de domingo a sábado con el estado de cada día.
-export function semana(hoy, totales, diasPorFecha) {
+export function semana(hoy, totales, diasPorFecha, deportesPorFecha = {}) {
   const inicio = inicioSemana(hoy);
   return LETRAS.map((letra, i) => {
     const fecha = sumarDias(inicio, i);
@@ -129,7 +129,7 @@ export function semana(hoy, totales, diasPorFecha) {
       hoy: fecha === hoy,
       futuro: fecha > hoy,
       cumple: cumpleMinima(totales, fecha),
-      otroDeporte: dia?.tipo_dia === 'Otro deporte',
+      otroDeporte: dia?.tipo_dia === 'Otro deporte' || (deportesPorFecha[fecha]?.length ?? 0) > 0,
       noPude: dia?.tipo_dia === 'No pude entrenar',
     };
   });

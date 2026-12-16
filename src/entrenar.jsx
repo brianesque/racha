@@ -247,13 +247,16 @@ function Reproductor({ fases, op, titulo, nota, onTerminar }) {
   const refrescar = () => setTick((t) => t + 1);
   const programar = () => agendar(e.pausa != null ? [] : planSonidos(fases, e.i, e.finEn, op, Date.now()));
 
-  function cerrar(conSonido) {
+  // como: 'mano' (Terminar acá: corta todo), 'saltando' (se saltó el último paso: corta y suena el fin),
+  // 'reloj' (terminó solo: el pitido de fin ya estaba agendado y se deja sonar).
+  function cerrar(como) {
     e.terminado = true;
-    if (conSonido) { cancelar(); if (op.pitidos) sonar('fin'); }
+    if (como !== 'reloj') cancelar();
+    if (como === 'saltando' && op.pitidos) sonar('fin');
     onTerminar(new Set(e.hechas));
   }
   function irA(k) {
-    if (k >= fases.length) { cerrar(true); return; }
+    if (k >= fases.length) { cerrar('saltando'); return; }
     e.i = k;
     e.pausa = null;
     e.finEn = fases[k].seg ? Date.now() + fases[k].seg * 1000 : null;
@@ -267,7 +270,7 @@ function Reproductor({ fases, op, titulo, nota, onTerminar }) {
     r.hechas.forEach((h) => e.hechas.add(h));
     e.i = r.i;
     e.finEn = r.finEn;
-    if (r.terminado) { cerrar(false); return; } // el pitido de fin ya estaba agendado
+    if (r.terminado) { e.finReloj = true; cerrar('reloj'); return; } // el pitido de fin ya estaba agendado
     refrescar();
   }
 
@@ -285,7 +288,8 @@ function Reproductor({ fases, op, titulo, nota, onTerminar }) {
     return () => {
       clearInterval(t);
       document.removeEventListener('visibilitychange', vis);
-      if (!e.terminado) cancelar();
+      // Salvo que haya terminado solo (y el fin esté sonando), al salir de la pantalla no queda nada agendado.
+      if (!e.terminado || e.finReloj !== true) cancelar();
       mantenerPantalla(false);
     };
   }, []);
@@ -347,7 +351,7 @@ function Reproductor({ fases, op, titulo, nota, onTerminar }) {
         <button class="redondo" aria-label="Saltar al siguiente" onClick={() => irA(e.i + 1)}><Icono nombre="saltar" /></button>
       </div>
       {nota && <p class="nota-hombro">{nota}</p>}
-      <button class="btn secundario" onClick={() => cerrar(false)}>Terminar acá</button>
+      <button class="btn secundario" onClick={() => cerrar('mano')}>Terminar acá</button>
     </div>
   );
 }

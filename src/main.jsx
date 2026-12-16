@@ -96,7 +96,9 @@ function App() {
   const vista = useMemo(() => {
     if (!datos) return null;
     const diasPorFecha = Object.fromEntries(datos.dias.map((x) => [x.fecha, x]));
-    return { ...datos, totales: totalesPorFecha(datos.registros), diasPorFecha };
+    const deportesPorFecha = {};
+    for (const x of datos.deportes ?? []) (deportesPorFecha[x.fecha] ??= []).push(x);
+    return { ...datos, totales: totalesPorFecha(datos.registros), diasPorFecha, deportesPorFecha };
   }, [datos]);
 
   if (sesion === undefined) return <div class="cargando"><Logo size={56} /></div>;

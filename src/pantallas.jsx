@@ -5,7 +5,7 @@ import {
   hoyISO, premioRacha, progresoMinima, semana, sumarDias, tipoProgramado, totalesSemana,
 } from './logic.js';
 import { FilaRutina, rutinasParaHoy } from './entrenar.jsx';
-import { crearCuenta, guardarDia, guardarRegistros, iniciarSesion, reemplazarCargas } from './data.js';
+import { borrarDeporte, crearCuenta, guardarDeporte, guardarDia, guardarRegistros, iniciarSesion, reemplazarCargas } from './data.js';
 
 const ir = (ruta) => { location.hash = `#/${ruta}`; };
 const valorEj = (ej, t) => (ej?.medida === 'Tiempo' ? formatoTiempo(t.seg) : `${t.rep} rep`);
@@ -116,12 +116,55 @@ function pausaDesde(d, f) {
   return out;
 }
 
-const TEXTO_MOTIVO = {
-  Viaje: 'Estás de viaje',
-  'Enfermedad o lesión': 'Marcaste enfermedad o lesión',
-  'Evento especial': 'Hoy tenés un evento especial',
-  Otro: 'Hoy marcaste que no podés entrenar',
-};
+// Primer día del evento que incluye f (para mostrar "del X al Y").
+function inicioPausa(d, f) {
+  const motivo = d.diasPorFecha[f]?.motivo;
+  let x = f;
+  while (d.diasPorFecha[sumarDias(x, -1)]?.tipo_dia === 'No pude entrenar' && d.diasPorFecha[sumarDias(x, -1)]?.motivo === motivo) x = sumarDias(x, -1);
+  return x;
+}
+const ddmm = (f) => fechaCorta(f).slice(0, 5);
+const rangoTexto = (desde, hasta) => (desde === hasta ? ddmm(desde) : `${ddmm(desde)} al ${ddmm(hasta)}`);
+
+// Borra un deporte; si era el último del día y el día estaba marcado como "Otro deporte", el día vuelve a normal.
+async function borrarDeporteDelDia(d, x) {
+  await borrarDeporte(x.id);
+  const quedan = (d.deportesPorFecha[x.fecha] ?? []).filter((y) => y.id !== x.id).length;
+  if (!quedan && d.diasPorFecha[x.fecha]?.tipo_dia === 'Otro deporte') await quitarMarca(d, x.fecha);
+}
+
+// Aviso chico de una línea: texto a la izquierda, editar y borrar a la derecha.
+function AvisoChico({ tipo, texto, editar, onBorrar, ocupado, etiqueta }) {
+  return (
+    <div class={`aviso-chico ${tipo}`}>
+      <span class="crece">{texto}</span>
+      {editar && <a class="icono" href={editar} aria-label={`Editar ${etiqueta}`}><Icono nombre="lapiz" size={18} /></a>}
+      <button class="icono" disabled={ocupado} aria-label={`Borrar ${etiqueta}`} onClick={onBorrar}><Icono nombre="borrar" size={18} /></button>
+    </div>
+  );
+}
+
+// Deportes del día como avisos chicos (Hoy, Historial y editar día).
+function DeportesDelDia({ d, fecha, recargar, avisar, desde }) {
+  const lista = d.deportesPorFecha[fecha] ?? [];
+  const [ocupado, setOcupado] = useState(false);
+  if (!lista.length) return null;
+  async function borrar(x) {
+    setOcupado(true);
+    try { await borrarDeporteDelDia(d, x); await recargar(); avisar(`${x.deporte} borrado.`); }
+    catch (err) { avisar(`No se borró: ${err.message}`); }
+    finally { setOcupado(false); }
+  }
+  return (
+    <div class="avisos-chicos">
+      {lista.map((x) => (
+        <AvisoChico key={x.id} tipo="deporte" etiqueta={x.deporte} ocupado={ocupado}
+          texto={<><strong>{x.deporte}</strong>{x.cansancio ? ` · cansancio ${x.cansancio}/10` : ''}</>}
+          editar={`#/otro-deporte?id=${x.id}&desde=${encodeURIComponent(desde)}`} onBorrar={() => borrar(x)} />
+      ))}
+    </div>
+  );
+}
 
 // ───────────── Hoy ─────────────
 export function Hoy({ d, recargar, avisar }) {
@@ -129,7 +172,7 @@ export function Hoy({ d, recargar, avisar }) {
   const dia = d.diasPorFecha[hoy];
   const prog = progresoMinima(d.totales[hoy]);
   const racha = calcularRacha(d.totales, hoy);
-  const sem = semana(hoy, d.totales, d.diasPorFecha);
+  const sem = semana(hoy, d.totales, d.diasPorFecha, d.deportesPorFecha);
   const fijo = esDiaFijo(hoy);
   const tipo = dia?.tipo_dia ?? tipoProgramado(hoy);
   const [guardandoHombro, setGH] = useState(false);
@@ -138,6 +181,7 @@ export function Hoy({ d, recargar, avisar }) {
   const sugeridas = [...rutinasParaHoy(d, hoy), ...(minima && !prog.cumple ? [minima] : [])];
 
   const pausa = dia?.tipo_dia === 'No pude entrenar' ? pausaDesde(d, hoy) : [];
+  const deportesHoy = d.deportesPorFecha[hoy] ?? [];
   const [quitando, setQuitando] = useState(false);
   async function quitar(fechas, texto) {
     setQuitando(true);
@@ -156,27 +200,17 @@ export function Hoy({ d, recargar, avisar }) {
 
   return (
     <>
-      <p class="fecha">{fechaLarga(hoy)} · <span class={fijo ? 'acento' : ''}>{tipo === 'Entrenamiento' ? 'día de entrenamiento' : tipo.toLowerCase()}</span></p>
+      <TarjetaRacha racha={racha} texto={racha.hoyCumple ? '' : racha.dias ? 'Hacé la mínima hoy para que siga.' : 'Hacé la mínima hoy para empezarla.'} />
 
-      <TarjetaRacha racha={racha} texto={racha.hoyCumple ? 'Hoy ya suma.' : racha.dias ? 'Hacé la mínima hoy para que siga.' : 'Hacé la mínima hoy para empezarla.'} />
-
-      {pausa.length > 0 && (
-        <section class="tarjeta aviso-dia" aria-label="Día marcado">
-          <p><strong>{TEXTO_MOTIVO[dia.motivo] ?? 'Hoy no podés entrenar'}</strong></p>
-          <p class="sub">{pausa.length > 1 ? `Marcado hasta el ${fechaLarga(pausa.at(-1)).toLowerCase()}.` : 'Marcado para hoy.'}</p>
-          <button class="btn secundario" disabled={quitando} onClick={() => quitar(pausa, pausa.length > 1 ? 'Cancelado desde hoy.' : 'Cancelado.')}>
-            {pausa.length > 1 ? 'Cancelar (desde hoy)' : 'Cancelar'}
-          </button>
-        </section>
-      )}
-      {dia?.tipo_dia === 'Otro deporte' && (
-        <section class="tarjeta aviso-dia" aria-label="Otro deporte">
-          <p><strong>Hoy hiciste {dia.deporte ?? 'otro deporte'}</strong>{dia.cansancio ? <span class="sub"> · cansancio {dia.cansancio}/10</span> : null}</p>
-          <div class="acciones">
-            <a class="btn secundario" href="#/otro-deporte"><Icono nombre="lapiz" size={18} /> Editar</a>
-            <button class="btn secundario" disabled={quitando} onClick={() => quitar([hoy], 'Deporte borrado.')}><Icono nombre="borrar" size={18} /> Borrar</button>
-          </div>
-        </section>
+      {(pausa.length > 0 || deportesHoy.length > 0) && (
+        <div class="avisos-chicos">
+          {pausa.length > 0 && (
+            <AvisoChico tipo="evento" etiqueta={dia.motivo ?? 'el evento'} ocupado={quitando}
+              texto={<><strong>{dia.motivo ?? 'No pude entrenar'}</strong> · {rangoTexto(inicioPausa(d, hoy), pausa.at(-1))}</>}
+              editar="#/no-pude?editar=1" onBorrar={() => quitar(pausa, 'Borrado desde hoy.')} />
+          )}
+          <DeportesDelDia d={d} fecha={hoy} recargar={recargar} avisar={avisar} desde="hoy" />
+        </div>
       )}
 
       <section class="tarjeta" aria-label="Mínima de hoy">
@@ -218,12 +252,10 @@ export function Hoy({ d, recargar, avisar }) {
         </label>
       )}
 
-      {pausa.length === 0 && dia?.tipo_dia !== 'Otro deporte' && (
-        <div class="acciones">
-          <button class="btn" onClick={() => ir('no-pude')}>Hoy no puedo</button>
-          <button class="btn" onClick={() => ir('otro-deporte')}>Hice otro deporte</button>
-        </div>
-      )}
+      <div class="acciones">
+        {pausa.length === 0 && <button class="btn" onClick={() => ir('no-pude')}>Hoy no puedo</button>}
+        <button class="btn" style={pausa.length ? 'grid-column: 1 / -1' : ''} onClick={() => ir('otro-deporte')}>Hice otro deporte</button>
+      </div>
 
     </>
   );
@@ -469,6 +501,15 @@ export function Registrar({ d, params, recargar, avisar }) {
         </section>
       )}
 
+      {editar && (
+        <section class="tarjeta" aria-label="Otros deportes ese día">
+          <p class="rotulo">Otros deportes</p>
+          {(d.deportesPorFecha[fecha] ?? []).length === 0 && <p class="sub">Ninguno.</p>}
+          <DeportesDelDia d={d} fecha={fecha} recargar={recargar} avisar={avisar} desde={`registrar?fecha=${fecha}&desde=historial`} />
+          <a class="enlace" href={`#/otro-deporte?fecha=${fecha}&desde=${encodeURIComponent(`registrar?fecha=${fecha}&desde=historial`)}`}><Icono nombre="mas" size={16} /> Agregar otro deporte</a>
+        </section>
+      )}
+
       <form class="tarjeta form" onSubmit={agregar} ref={formulario}>
         <p class="rotulo">{editar ? 'Sumar otro ejercicio' : 'Agregar ejercicio'}</p>
         <SelectorEjercicio ejercicios={d.ejercicios} valor={Number(ejId)} onCambio={(id) => { setEjId(id); setValor(''); }} />
@@ -543,7 +584,7 @@ export function Historial({ d, params, recargar, avisar }) {
     finally { setQuitando(false); }
   }
   const racha = calcularRacha(d.totales, hoy);
-  const sem = semana(hoy, d.totales, d.diasPorFecha);
+  const sem = semana(hoy, d.totales, d.diasPorFecha, d.deportesPorFecha);
   const tSem = totalesSemana(d.totales, hoy);
   const dominadas = d.registros.filter((r) => r.ejercicio_id === EJ.DOMINADAS && r.repeticiones);
   const mejor = dominadas.reduce((m, r) => (r.repeticiones > (m?.repeticiones ?? 0) ? r : m), null);
@@ -586,9 +627,10 @@ export function Historial({ d, params, recargar, avisar }) {
             const cumple = progresoMinima(d.totales[f] ?? {}).cumple;
             const grupos = detalleDia(d.registros.filter((r) => r.fecha === f), d.ejercicios);
             let etiqueta = dia?.sin_actividad ? 'Sin actividad' : dia?.tipo_dia ?? (grupos.length ? 'Entrenamiento' : f === hoy ? 'Hoy, sin cargar' : '—');
-            if (dia?.tipo_dia === 'Otro deporte' && dia.deporte) etiqueta += `: ${dia.deporte}`;
+            const deps = d.deportesPorFecha[f] ?? [];
+            if (deps.length) etiqueta = dia?.tipo_dia === 'Otro deporte' || !grupos.length ? `Otro deporte: ${deps.map((x) => x.deporte).join(', ')}` : `${etiqueta} + ${deps.map((x) => x.deporte).join(', ')}`;
             if (dia?.tipo_dia === 'No pude entrenar' && dia.motivo) etiqueta += `: ${dia.motivo}`;
-            const estado = cumple ? 'hecho' : dia?.tipo_dia === 'Otro deporte' ? 'deporte' : dia?.tipo_dia === 'No pude entrenar' ? 'nopude' : '';
+            const estado = cumple ? 'hecho' : deps.length || dia?.tipo_dia === 'Otro deporte' ? 'deporte' : dia?.tipo_dia === 'No pude entrenar' ? 'nopude' : '';
             const nombreDia = fechaLarga(f).split(' ')[0].slice(0, 3);
             return (
               <li key={f} id={`dia-${f}`}>
@@ -618,16 +660,11 @@ export function Historial({ d, params, recargar, avisar }) {
                         })}
                       </ul>
                     )}
-                    {dia?.cansancio && dia.tipo_dia === 'Otro deporte' && <p class="sub">Cansancio: {dia.cansancio}/10</p>}
+                    <DeportesDelDia d={d} fecha={f} recargar={recargar} avisar={avisar} desde={`historial?dia=${f}`} />
                     {dia?.hombro && <p class="sub">Hombro con bandas: hecho</p>}
                     {dia?.notas && <p class="sub notas">{dia.notas}</p>}
                     <a class="btn" href={`#/registrar?fecha=${f}&desde=historial`}><Icono nombre="lapiz" size={18} /> {grupos.length ? 'Editar este día' : 'Cargar este día'}</a>
-                    {dia?.tipo_dia === 'Otro deporte' && (
-                      <div class="acciones">
-                        <a class="btn secundario" href={`#/otro-deporte?fecha=${f}&desde=historial`}><Icono nombre="lapiz" size={18} /> Editar</a>
-                        <button class="btn secundario" disabled={quitando} onClick={() => quitar(f, 'Deporte borrado.')}><Icono nombre="borrar" size={18} /> Borrar</button>
-                      </div>
-                    )}
+                    <a class="enlace" href={`#/otro-deporte?fecha=${f}&desde=${encodeURIComponent(`historial?dia=${f}`)}`}><Icono nombre="mas" size={16} /> Agregar otro deporte</a>
                     {dia?.tipo_dia === 'No pude entrenar' && (
                       <button class="btn secundario" disabled={quitando} onClick={() => quitar(f, 'Quitado.')}>Quitar "no pude entrenar"</button>
                     )}
@@ -644,47 +681,54 @@ export function Historial({ d, params, recargar, avisar }) {
 }
 
 // ───────────── Otro deporte ─────────────
+// Sin id: agrega uno nuevo (puede haber varios por día). Con id: edita ese.
 export function OtroDeporte({ d, params, recargar, avisar }) {
   const hoy = hoyISO();
-  const fecha = params?.fecha && params.fecha <= hoy ? params.fecha : hoy;
-  const volver = params?.desde === 'historial' ? `historial?dia=${fecha}` : 'hoy';
+  const existente = params?.id ? (d.deportes ?? []).find((x) => String(x.id) === params.id) : null;
+  const fecha = existente?.fecha ?? (params?.fecha && params.fecha <= hoy ? params.fecha : hoy);
+  const volver = params?.desde ?? 'hoy';
   const dia = d.diasPorFecha[fecha];
-  const yaEsta = dia?.tipo_dia === 'Otro deporte';
   const opciones = ['Vóley playa', 'Fútbol', 'Bici', 'Básquet', 'Running', 'Otro'];
-  const previo = yaEsta ? dia.deporte ?? '' : '';
+  const previo = existente?.deporte ?? '';
   const [deporte, setDeporte] = useState(previo && !opciones.includes(previo) ? 'Otro' : previo);
   const [otro, setOtro] = useState(previo && !opciones.includes(previo) ? previo : '');
-  const [cansancio, setCansancio] = useState(yaEsta ? dia.cansancio ?? null : null);
-  const [borrando, setBorrando] = useState(false);
+  const [cansancio, setCansancio] = useState(existente?.cansancio ?? null);
   const [notas, setNotas] = useState('');
   const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const yaHoy = (d.deportesPorFecha[fecha] ?? []).filter((x) => x.id !== existente?.id);
 
   async function borrar() {
-    setBorrando(true);
-    try { await quitarMarca(d, fecha); await recargar(); avisar('Deporte borrado.'); ir(volver); }
-    catch (err) { setError(`No se borró: ${err.message}`); setBorrando(false); }
+    setOcupado(true);
+    try { await borrarDeporteDelDia(d, existente); await recargar(); avisar(`${existente.deporte} borrado.`); ir(volver); }
+    catch (err) { setError(`No se borró: ${err.message}`); setOcupado(false); }
   }
 
   async function guardar() {
     const nombre = deporte === 'Otro' ? otro.trim() : deporte;
     if (!nombre) return setError('Elegí qué hiciste.');
+    setOcupado(true);
     try {
-      await guardarDia(fecha, {
-        tipo_dia: 'Otro deporte', deporte: nombre, cansancio, motivo: null,
-        notas: notas.trim() ? [dia?.notas, notas.trim()].filter(Boolean).join('\n') : dia?.notas ?? null,
-      }, dia);
+      await guardarDeporte({ id: existente?.id, fecha, deporte: nombre, cansancio });
+      // El día queda como "Otro deporte" solo si no entrenaste; las notas se suman a las del día.
+      const conCargas = d.registros.some((r) => r.fecha === fecha);
+      const cambios = {};
+      if (!conCargas && dia?.tipo_dia !== 'Otro deporte') Object.assign(cambios, { tipo_dia: 'Otro deporte', motivo: null });
+      if (notas.trim()) cambios.notas = [dia?.notas, notas.trim()].filter(Boolean).join('\n');
+      if (Object.keys(cambios).length) await guardarDia(fecha, cambios, dia);
       await recargar();
       avisar('Guardado.');
       ir(volver);
-    } catch (err) { setError(`No se guardó: ${err.message}`); }
+    } catch (err) { setError(`No se guardó: ${err.message}`); setOcupado(false); }
   }
 
   return (
     <>
-      <h2>{fecha === hoy ? 'Hoy hice otro deporte' : `Otro deporte · ${fechaLarga(fecha)}`}</h2>
+      <h2>{existente ? `Editar ${existente.deporte}` : fecha === hoy ? 'Hice otro deporte' : `Otro deporte · ${fechaLarga(fecha)}`}</h2>
+      {yaHoy.length > 0 && <p class="sub">Ya cargaste: {yaHoy.map((x) => x.deporte).join(', ')}.</p>}
       <section class="tarjeta">
         <p class="rotulo">¿Qué hiciste?</p>
-        <Chips etiqueta="Deporte" opciones={opciones} valor={opciones.includes(deporte) ? deporte : deporte ? 'Otro' : ''} onCambio={setDeporte} />
+        <Chips etiqueta="Deporte" opciones={opciones} valor={deporte} onCambio={setDeporte} />
         {deporte === 'Otro' && <label>¿Cuál?<input value={otro} onInput={(e) => setOtro(e.currentTarget.value)} /></label>}
       </section>
       <section class="tarjeta">
@@ -695,20 +739,22 @@ export function OtroDeporte({ d, params, recargar, avisar }) {
           ))}
         </div>
       </section>
-      <label class="tarjeta">Notas (opcional)<textarea rows={2} value={notas} onInput={(e) => setNotas(e.currentTarget.value)} /></label>
+      {!existente && <label class="tarjeta">Notas (opcional)<textarea rows={2} value={notas} onInput={(e) => setNotas(e.currentTarget.value)} /></label>}
       <p class="nota">No suma a la racha. Si además hacés la mínima, la racha sigue.</p>
       {error && <p class="error" role="alert">{error}</p>}
-      <button class="btn primario ancho" onClick={guardar}>Guardar</button>
-      {yaEsta && <button class="btn secundario ancho" disabled={borrando} onClick={borrar}><Icono nombre="borrar" size={18} /> Borrar este deporte</button>}
+      <button class="btn primario ancho" disabled={ocupado} onClick={guardar}>Guardar</button>
+      {existente && <button class="btn secundario ancho" disabled={ocupado} onClick={borrar}><Icono nombre="borrar" size={18} /> Borrar {existente.deporte}</button>}
     </>
   );
 }
 
 // ───────────── No pude entrenar ─────────────
-export function NoPude({ d, recargar, avisar }) {
+export function NoPude({ d, params, recargar, avisar }) {
   const hoy = hoyISO();
-  const [motivo, setMotivo] = useState('');
-  const [dias, setDias] = useState(1);
+  const editando = params?.editar && d.diasPorFecha[hoy]?.tipo_dia === 'No pude entrenar';
+  const anterior = editando ? pausaDesde(d, hoy) : [];
+  const [motivo, setMotivo] = useState(editando ? d.diasPorFecha[hoy].motivo ?? '' : '');
+  const [dias, setDias] = useState(editando ? Math.min(anterior.length, 14) : 1);
   const [notas, setNotas] = useState('');
   const [error, setError] = useState('');
   const fechasConCargas = new Set(d.registros.map((r) => r.fecha));
@@ -717,6 +763,8 @@ export function NoPude({ d, recargar, avisar }) {
     if (!motivo) return setError('Elegí el motivo.');
     try {
       const n = motivo === 'Enfermedad o lesión' ? 1 : dias;
+      // Al editar: primero se deshace lo marcado desde hoy y después se marca de nuevo.
+      for (const f of anterior) await quitarMarca(d, f);
       for (let i = 0; i < n; i++) {
         const f = sumarDias(hoy, i);
         await guardarDia(f, {
@@ -725,7 +773,7 @@ export function NoPude({ d, recargar, avisar }) {
         }, d.diasPorFecha[f]);
       }
       await recargar();
-      avisar('Anotado. Sin culpa.');
+      avisar(editando ? 'Actualizado.' : 'Anotado. Sin culpa.');
       ir('hoy');
     } catch (err) { setError(`No se guardó: ${err.message}`); }
   }
