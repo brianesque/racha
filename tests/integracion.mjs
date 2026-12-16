@@ -18,7 +18,9 @@ ok((await a.auth.signInWithPassword({ email: `${env.QA_USER}@racha.local`, passw
 await a.auth.signInWithPassword({ email: `${env.QA_USER}@racha.local`, password: env.QA_PASS + '::racha' });
 const idB = (await b.auth.getUser()).data.user.id;
 
-ok(((await a.from('ejercicios').select('*')).data ?? []).length === 8, 'catálogo de 8 ejercicios');
+const catalogo = (await a.from('ejercicios').select('*')).data ?? [];
+ok(catalogo.length === 54, 'catálogo de 54 ejercicios');
+ok(catalogo.every((e) => e.zona), 'todos los ejercicios tienen zona');
 const ins = await a.from('registros').insert({ fecha: '2026-12-15', ejercicio_id: 2, repeticiones: 40 }).select().single();
 ok(!ins.error, 'A inserta registro');
 ok(!(await a.from('dias').upsert({ fecha: '2026-12-15', tipo_dia: 'Entrenamiento', entrene: true }, { onConflict: 'usuario_id,fecha' })).error, 'A guarda día');
