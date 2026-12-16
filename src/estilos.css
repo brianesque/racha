@@ -261,3 +261,9 @@ details summary { cursor: pointer; color: var(--gris); font-size: 14px; padding:
 .caja-numero input::placeholder { font-family: var(--texto); font-weight: 400; font-size: 15px; }
 .caja-numero .unidad { color: var(--gris); font-size: 14px; padding-right: 4px; }
 .ancho-medio { min-width: 200px; }
+
+/* ───── Semana con días tocables y avisos del día ───── */
+.semana .enlace-dia { display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: inherit; padding: 2px 0; border-radius: 10px; }
+.semana .enlace-dia:active { background: var(--arena); }
+.aviso-dia { border-left: 4px solid var(--pino); }
+.aviso-dia p { margin: 0; }

@@ -1,4 +1,6 @@
 // Pitidos y pantalla encendida para el timer. Sin voz: en iPhone la voz cortaba el audio de la página.
+// Sesión de audio "ambient": los pitidos se mezclan con la música en vez de cortarla.
+// Contra: en iPhone, con el modo silencio activado, los pitidos no suenan.
 // Los pitidos se agendan de antemano en el reloj del audio (no con temporizadores de JavaScript),
 // así suenan a tiempo aunque la página se trabe y, si iOS lo permite, también en segundo plano.
 
@@ -7,7 +9,7 @@ let agendados = [];
 
 export function prepararAudio() {
   try {
-    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient';
   } catch { /* no disponible */ }
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -22,7 +24,7 @@ function despertar() {
   try { if (ctx && ctx.state !== 'running') ctx.resume(); } catch { /* nada */ }
 }
 
-function tono(t, frecuencia, duracion, volumen = 0.6, forma = 'sine') {
+function tono(t, frecuencia, duracion, volumen = 0.8, forma = 'sine') {
   if (!ctx) return null;
   const o = ctx.createOscillator();
   const g = ctx.createGain();
@@ -43,14 +45,15 @@ const SONIDOS = {
   cuenta: [[0, 880, 0.13]],                                     // 3-2-1: corto y agudo
   trabajo: [[0, 1320, 0.5]],                                    // empieza el trabajo: largo y más agudo
   descanso: [[0, 660, 0.5]],                                    // empieza el descanso: largo y más grave
-  mitad: [[0, 440, 0.12, 'triangle'], [0.18, 440, 0.12, 'triangle']], // mitad: doble, grave
+  // mitad: tres toques rápidos de timbre áspero (onda cuadrada), distinto a todo lo demás
+  mitad: [[0, 1046, 0.09, 'square', 0.35], [0.14, 1046, 0.09, 'square', 0.35], [0.28, 1046, 0.09, 'square', 0.35]],
   fin: [[0, 1320, 0.25], [0.35, 1320, 0.25], [0.7, 1760, 0.6]], // terminaste
   ronda: [[0, 990, 0.1]],
 };
 
 function sonarEn(t, nombre, lista) {
-  for (const [d, f, dur, forma] of SONIDOS[nombre] ?? []) {
-    const o = tono(t + d, f, dur, 0.6, forma);
+  for (const [d, f, dur, forma, vol = 0.8] of SONIDOS[nombre] ?? []) {
+    const o = tono(t + d, f, dur, vol, forma);
     if (o && lista) lista.push(o);
   }
 }

@@ -80,4 +80,6 @@ Falta (depende de Brian):
 - Que en el iPhone el buscador de ejercicios abra el teclado bien al tocarlo.
 - Timer en el iPhone (iOS 27.2.1). Probado por Brian el 16/12: pantalla encendida OK (también en ahorro de batería); solo sonaba el primer pitido; el aviso a mitad no se distinguía.
   Cambios del 16/12: sin voz, pitidos agendados en el reloj del audio al empezar cada tramo, aviso a mitad con doble pitido grave, y el reloj sigue al salir de la app (al volver se pone al día).
+  17/12: Brian confirma que suenan los pitidos salvo el de mitad, y que la música se cortaba. Cambio: sesión de audio "ambient" (se mezcla con la música; con modo silencio los pitidos no suenan) y aviso a mitad con tres toques ásperos, desde 10 s.
+  Bajar el volumen de la música mientras suena el pitido (ducking): según un reporte no oficial, WebKit no lo permite a una web; no verificado.
   Falta probar en el iPhone: que suenen todos los pitidos y si suenan con la app en segundo plano o la pantalla bloqueada (iOS puede cortar el audio de una web en segundo plano; no está confirmado).

@@ -67,16 +67,25 @@ export function Segmentado({ opciones, valor, onCambio, etiqueta }) {
   );
 }
 
-export function Semana({ dias }) {
+export function Semana({ dias, enlazar = false }) {
   return (
     <ol class="semana" aria-label="Semana de domingo a sábado">
       {dias.map((d) => {
         const estado = d.cumple ? 'hecho' : d.otroDeporte ? 'deporte' : d.noPude ? 'nopude' : '';
         const desc = `${d.letra}${d.fijo ? ', día fijo' : ''}${d.cumple ? ', mínima cumplida' : ''}${d.otroDeporte ? ', otro deporte' : ''}${d.noPude ? ', no pudo entrenar' : ''}${d.hoy ? ', hoy' : ''}`;
         return (
-          <li key={d.fecha} class={`dia ${estado} ${d.hoy ? 'hoy' : ''} ${d.fijo ? 'fijo' : ''} ${d.futuro ? 'futuro' : ''}`} aria-label={desc}>
-            <span class="letra">{d.letra}</span>
-            <span class="punto">{d.cumple ? <Icono nombre="ok" size={16} /> : null}</span>
+          <li key={d.fecha} class={`dia ${estado} ${d.hoy ? 'hoy' : ''} ${d.fijo ? 'fijo' : ''} ${d.futuro ? 'futuro' : ''}`} aria-label={enlazar && !d.futuro ? undefined : desc}>
+            {enlazar && !d.futuro ? (
+              <a class="enlace-dia" href={`#/historial?dia=${d.fecha}`} aria-label={`${desc}. Ver detalle`}>
+                <span class="letra">{d.letra}</span>
+                <span class="punto">{d.cumple ? <Icono nombre="ok" size={16} /> : null}</span>
+              </a>
+            ) : (
+              <>
+                <span class="letra">{d.letra}</span>
+                <span class="punto">{d.cumple ? <Icono nombre="ok" size={16} /> : null}</span>
+              </>
+            )}
           </li>
         );
       })}

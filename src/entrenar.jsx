@@ -11,7 +11,7 @@ export const NOTA_HOMBRO = 'Hombro: si duele, cortá ese ejercicio y seguí con 
 // Opciones del timer guardadas en el teléfono: la próxima vez arranca con lo último que usaste.
 const CLAVE_OPCIONES = 'racha-timer';
 function leerOpciones() {
-  const base = { modo: 'Tiempo', ejercicioId: 0, trabajo: 60, descanso: 30, rondas: 3, previa: 10, pitidos: true, mitad: true, circuito: [], minutos: 15 };
+  const base = { modo: 'Tiempo', ejercicioId: 0, trabajo: 60, descanso: 30, rondas: 3, previa: 10, pitidos: true, mitad: true, circuito: [], minutos: 15, duracion: 300 };
   try { return { ...base, ...JSON.parse(localStorage.getItem(CLAVE_OPCIONES) ?? '{}') }; } catch { return base; }
 }
 function guardarOpciones(o) { try { localStorage.setItem(CLAVE_OPCIONES, JSON.stringify(o)); } catch { /* sin almacenamiento */ } }
@@ -63,17 +63,19 @@ export function Entrenar({ d, params }) {
   return (
     <>
       <div class="segmentado" role="group" aria-label="Modo">
-        {['Tiempo', 'Rondas'].map((m) => (
+        {['Tiempo', 'Rondas', 'Cronómetro'].map((m) => (
           <button type="button" key={m} class={op.modo === m ? 'activo' : ''} aria-pressed={op.modo === m} onClick={() => cambiar({ modo: m })}>{m}</button>
         ))}
       </div>
-      {op.modo === 'Tiempo' ? <Intervalos d={d} op={op} cambiar={cambiar} /> : <Circuito d={d} op={op} cambiar={cambiar} />}
+      {op.modo === 'Rondas' ? <Circuito d={d} op={op} cambiar={cambiar} />
+        : op.modo === 'Cronómetro' ? <Cronometro op={op} cambiar={cambiar} />
+        : <Intervalos d={d} op={op} cambiar={cambiar} />}
     </>
   );
 }
 
 // Interruptores: pitidos, aviso a mitad y cuenta previa.
-function Opciones({ op, cambiar, conPrevia = true }) {
+function Opciones({ op, cambiar, conPrevia = true, textoPitidos = 'Pitidos', nota = '3-2-1 antes de cada cambio · pitido largo al empezar · tres toques ásperos a mitad del trabajo.' }) {
   const interruptor = (clave, texto) => (
     <button type="button" class={`chip ${op[clave] ? 'activo-verde' : ''}`} aria-pressed={!!op[clave]} onClick={() => cambiar({ [clave]: !op[clave] })}>
       {op[clave] && <Icono nombre="ok" size={16} />} {texto}
@@ -82,8 +84,8 @@ function Opciones({ op, cambiar, conPrevia = true }) {
   return (
     <section class="tarjeta">
       <p class="rotulo">Avisos</p>
-      <div class="chips">{interruptor('pitidos', 'Pitidos')}{interruptor('mitad', 'Aviso a mitad')}</div>
-      <p class="nota">3-2-1 antes de cada cambio · pitido largo al empezar · doble grave a mitad del trabajo.</p>
+      <div class="chips">{interruptor('pitidos', textoPitidos)}{interruptor('mitad', 'Aviso a mitad')}</div>
+      <p class="nota">{nota}</p>
       {conPrevia && (
         <>
           <p class="rotulo">Cuenta previa</p>
@@ -138,6 +140,47 @@ function Intervalos({ d, op, cambiar }) {
       <Opciones op={op} cambiar={cambiar} />
       <button class="btn primario ancho grande-btn" onClick={empezar}>Empezar</button>
       <a class="enlace centro-self" href="#/registrar">Cargar sin cronómetro <Icono nombre="flecha" size={16} /></a>
+    </>
+  );
+}
+
+// ───────────── Cronómetro simple ─────────────
+// Una sola cuenta regresiva, sin rondas. Pitidos opcionales al terminar (con 3-2-1) y a mitad.
+function Cronometro({ op, cambiar }) {
+  const [fases, setFases] = useState(null);
+  const [fin, setFin] = useState(null);
+
+  if (fin) {
+    return (
+      <section class="tarjeta final">
+        <h2>{fin.completo ? '¡Listo!' : 'Cortaste antes'}</h2>
+        <p class="sub">{fin.completo ? `Cumpliste ${formatoTiempo(fin.seg)}.` : `Era de ${formatoTiempo(fin.seg)}.`}</p>
+        <button class="btn primario ancho" onClick={() => ir('registrar')}>Cargar lo que hice</button>
+        <button class="btn ancho" onClick={() => setFin(null)}>Otra vez</button>
+      </section>
+    );
+  }
+  if (fases) {
+    return <Reproductor fases={fases} op={op} titulo="Cronómetro"
+      onTerminar={(hechas) => { setFases(null); setFin({ completo: hechas.has(fases.length - 1), seg: op.duracion }); }} />;
+  }
+
+  function empezar() {
+    if (!(op.duracion > 0)) return;
+    prepararAudio();
+    const previa = op.previa > 0 ? [{ tipo: 'previa', seg: op.previa }] : [];
+    setFases([...previa, { tipo: 'trabajo', seg: op.duracion, nombre: 'Cronómetro', rotulo: 'EN MARCHA' }]);
+  }
+
+  return (
+    <>
+      <section class="tarjeta form">
+        <p class="rotulo">Cronómetro</p>
+        <p class="sub">Una cuenta regresiva y listo. Sin rondas.</p>
+        <CampoTiempo etiqueta="Duración (m:ss)" valor={op.duracion} onCambio={(v) => cambiar({ duracion: v })} />
+      </section>
+      <Opciones op={op} cambiar={cambiar} textoPitidos="Pitido al terminar" nota="Al terminar: 3-2-1 y pitido final · a mitad: tres toques ásperos." />
+      <button class="btn primario ancho grande-btn" disabled={!(op.duracion > 0)} onClick={empezar}>Empezar</button>
     </>
   );
 }
@@ -270,9 +313,9 @@ function Reproductor({ fases, op, titulo, nota, onTerminar }) {
 
   return (
     <div class="reproductor">
-      <p class="sub centro">{titulo} · paso {e.i + 1} de {fases.length}</p>
-      <span class={`pastilla ${fase.tipo}`}>{ROTULOS[fase.tipo]}</span>
-      <h2 class="nombre-fase">{fase.tipo === 'descanso' ? 'Descanso' : fase.tipo === 'previa' ? 'Arrancamos' : fase.ejercicio?.nombre ?? 'Trabajo'}</h2>
+      <p class="sub centro">{titulo}{fases.length > 1 ? ` · paso ${e.i + 1} de ${fases.length}` : ''}</p>
+      <span class={`pastilla ${fase.tipo}`}>{fase.rotulo ?? ROTULOS[fase.tipo]}</span>
+      <h2 class="nombre-fase">{fase.nombre ?? (fase.tipo === 'descanso' ? 'Descanso' : fase.tipo === 'previa' ? 'Arrancamos' : fase.ejercicio?.nombre ?? 'Trabajo')}</h2>
 
       {fase.tipo === 'reps' ? (
         <div class="reps-grande">

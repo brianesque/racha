@@ -90,7 +90,7 @@ export function avanzar(fases, i, finEn, ahora) {
 }
 
 // Sonidos a agendar desde la fase i (que termina en finEn) hasta la próxima fase de repeticiones o el final.
-// cuenta: 3-2-1 antes de cada cambio · mitad: doble grave a mitad del trabajo
+// cuenta: 3-2-1 antes de cada cambio · mitad: tres toques ásperos a mitad del trabajo (desde 10 s)
 // trabajo/descanso: al empezar cada una · fin: al terminar todo.
 export function planSonidos(fases, i, finEn, { pitidos = true, mitad = true } = {}, ahora = 0) {
   const out = [];
@@ -100,7 +100,7 @@ export function planSonidos(fases, i, finEn, { pitidos = true, mitad = true } = 
   while (k < fases.length && fases[k].seg && fin != null) {
     const f = fases[k];
     for (const s of [3, 2, 1]) if (s < f.seg) out.push({ en: fin - s * 1000, sonido: 'cuenta' });
-    if (mitad && f.tipo === 'trabajo' && f.seg >= 20) out.push({ en: fin - (f.seg * 1000) / 2, sonido: 'mitad' });
+    if (mitad && f.tipo === 'trabajo' && f.seg >= 10) out.push({ en: fin - (f.seg * 1000) / 2, sonido: 'mitad' });
     const sig = fases[k + 1];
     out.push({ en: fin, sonido: !sig ? 'fin' : sig.tipo === 'descanso' ? 'descanso' : 'trabajo' });
     k += 1;
