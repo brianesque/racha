@@ -6,6 +6,7 @@ import { totalesPorFecha } from './logic.js';
 import { Icono, Logo } from './ui.jsx';
 import { Acceso, Historial, Hoy, NoPude, OtroDeporte, Registrar } from './pantallas.jsx';
 import { Entrenar, Rutinas } from './entrenar.jsx';
+import { Usuarios } from './admin.jsx';
 
 const VERSION = __VERSION__;
 
@@ -17,6 +18,7 @@ const PANTALLAS = {
   'otro-deporte': { titulo: 'Otro deporte', comp: OtroDeporte },
   'no-pude': { titulo: 'No pude entrenar', comp: NoPude },
   rutinas: { titulo: 'Rutinas', comp: Rutinas },
+  usuarios: { titulo: 'Usuarios', comp: Usuarios },
 };
 const BARRA = ['hoy', 'entrenar', 'registrar', 'historial'];
 
@@ -143,6 +145,7 @@ function App() {
               <a href="#/rutinas">Rutinas</a>
               <a href="#/otro-deporte">Hice otro deporte</a>
               <a href="#/no-pude">No pude entrenar</a>
+              {datos?.esAdmin && <><hr /><a href="#/usuarios">Usuarios (admin)</a></>}
             </nav>
             <div class="menu-pie">
               <p class="sub">Sesión iniciada como <strong>{datos?.usuario || '…'}</strong></p>

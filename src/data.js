@@ -48,12 +48,12 @@ async function cargarTodo_real() {
     sb.from('ejercicios').select('*').order('id').then(revisar),
     sb.from('registros').select('*').order('fecha').order('id').then(revisar),
     sb.from('dias').select('*').order('fecha').then(revisar),
-    sb.from('perfiles').select('usuario').maybeSingle().then(revisar),
+    sb.from('perfiles').select('usuario, es_admin').maybeSingle().then(revisar),
     sb.from('rutinas').select('*, pasos:rutina_pasos(*)').order('orden').order('nombre').then(revisar),
     sb.from('otros_deportes').select('*').order('fecha').order('id').then(revisar),
   ]);
   for (const r of rutinas) r.pasos.sort((a, b) => a.orden - b.orden);
-  return { ejercicios, registros, dias, rutinas, deportes, usuario: perfil?.usuario ?? '' };
+  return { ejercicios, registros, dias, rutinas, deportes, usuario: perfil?.usuario ?? '', esAdmin: !!perfil?.es_admin };
 }
 
 // Al abrir: completa los días anteriores sin fila (los vacíos quedan "sin actividad").
@@ -114,6 +114,14 @@ async function borrarDeporte_real(id) {
 async function borrarRegistro_real(id) {
   revisar(await sb.from('registros').delete().eq('id', id));
 }
+
+// Admin: las funciones de la base comprueban que quien llama sea admin.
+const listarUsuarios_real = async () => revisar(await sb.rpc('admin_usuarios'));
+const activarUsuario_real = async (id, activar) => { revisar(await sb.rpc('admin_activar', { objetivo: id, activar })); };
+const borrarUsuario_real = async (id) => { revisar(await sb.rpc('admin_borrar', { objetivo: id })); };
+export const listarUsuarios = DEMO ? demo.listarUsuarios : listarUsuarios_real;
+export const activarUsuario = DEMO ? demo.activarUsuario : activarUsuario_real;
+export const borrarUsuario = DEMO ? demo.borrarUsuario : borrarUsuario_real;
 
 export const cargarTodo = DEMO ? demo.cargarTodo : cargarTodo_real;
 export const completarDiasVacios = DEMO ? demo.completarDiasVacios : completarDiasVacios_real;

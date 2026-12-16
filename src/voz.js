@@ -121,6 +121,33 @@ function tramos(texto) {
   return t.split(/,|\.(?!\d)|\by\b|\be\b|\bluego\b|\bdespues\b|\bmas\b|\btambien\b|\bademas\b/).map((s) => s.replace('y_medio', 'y medio').trim()).filter(Boolean);
 }
 
+// Un tramo sin pausas con varios ejercicios ("30 flexiones 15 sentadillas 2 minutos de plancha")
+// se corta en uno por ejercicio. Si los números van antes del nombre, cada ejercicio se queda con los de antes;
+// si van después ("flexiones 30 sentadillas 15"), con los de después.
+function partirPorEjercicios(tramo, catalogo) {
+  const words = tramo.split(/\s+/).filter(Boolean);
+  const lista = [];
+  words.forEach((w, wi) => palabras(w).forEach((p) => { if (!VACIAS.has(p)) lista.push({ r: raiz(p), wi }); }));
+  const hallados = [];
+  for (const c of catalogo) for (const t of c.terminos) {
+    for (let i = 0; i + t.length <= lista.length; i++) {
+      if (t.every((x, j) => lista[i + j].r === x)) hallados.push({ desde: lista[i].wi, hasta: lista[i + t.length - 1].wi, largo: t.length });
+    }
+  }
+  hallados.sort((a, b) => b.largo - a.largo || a.desde - b.desde);
+  const menciones = [];
+  for (const h of hallados) if (!menciones.some((m) => h.desde <= m.hasta && m.desde <= h.hasta)) menciones.push(h);
+  if (menciones.length < 2) return [tramo];
+  menciones.sort((a, b) => a.desde - b.desde);
+  const numeroAntes = words.slice(0, menciones[0].desde).some((w) => /\d/.test(w));
+  const partes = menciones.map((m, i) => {
+    const ini = numeroAntes ? (i === 0 ? 0 : menciones[i - 1].hasta + 1) : (i === 0 ? 0 : m.desde);
+    const fin = numeroAntes ? (i === menciones.length - 1 ? words.length - 1 : m.hasta) : (i === menciones.length - 1 ? words.length - 1 : menciones[i + 1].desde - 1);
+    return words.slice(ini, fin + 1).join(' ');
+  });
+  return partes.filter(Boolean);
+}
+
 // Valor listo para el formulario: rep como número, tiempo en segundos.
 const segundosAValor = (s) => String(s);
 
@@ -131,7 +158,7 @@ export function interpretar(texto, ejercicios, catalogo = prepararCatalogo(ejerc
   const fecha = /\banteayer\b/.test(base) ? -2 : /\bayer\b/.test(base) ? -1 : 0;
   const items = [];
   const noEntendido = [];
-  for (const tr of tramos(texto)) {
+  for (const tr of tramos(texto).flatMap((x) => partirPorEjercicios(x, catalogo))) {
     const tokens = raices(tr);
     const hallado = buscarEjercicio(tokens, catalogo);
     const cant = leerCantidades(tr);
@@ -178,7 +205,7 @@ export function revisar(item) {
 export function pregunta(item) {
   const n = item.ej?.nombre;
   switch (item.falta) {
-    case 'variante': return { texto: `¿Cuál de estas ${item.opciones[0].nombre.toLowerCase()}?`, opciones: item.opciones.map((e) => ({ valor: e.id, texto: e.nombre })) };
+    case 'variante': return { texto: `¿Cuál fue? («${item.texto}»)`, opciones: item.opciones.map((e) => ({ valor: e.id, texto: e.nombre })) };
     case 'cantidad': return { texto: item.ej.medida === 'Tiempo' ? `¿Cuánto tiempo de ${n.toLowerCase()}?` : `¿Cuántas repeticiones de ${n.toLowerCase()}?`, opciones: [] };
     case 'unidad': {
       const v = item.valores[0];

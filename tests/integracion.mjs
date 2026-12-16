@@ -65,6 +65,14 @@ await a.from('otros_deportes').delete().eq('id', d1.data?.id ?? 0);
 ok(((await a.from('otros_deportes').select('id').eq('fecha', '2026-12-15')).data ?? []).length === 1, 'A borra su deporte');
 await a.from('otros_deportes').delete().gte('id', 0);
 
+// admin: solo Brian (perfiles.es_admin); un usuario común no puede listar, desactivar ni borrar
+ok((await a.rpc('soy_admin')).data === false, 'A no es admin');
+ok((await a.rpc('admin_usuarios')).error != null, 'A no puede listar usuarios');
+await a.rpc('admin_activar', { objetivo: idB, activar: false });
+ok(!(await cli().auth.signInWithPassword({ email: `${env.QA_USER2}@racha.local`, password: env.QA_PASS2 + '::racha' })).error, 'A no puede desactivar a B');
+ok((await a.rpc('admin_borrar', { objetivo: idB })).error != null, 'A no puede borrar a B');
+ok((await anon.rpc('admin_usuarios')).error != null, 'sin sesión no se listan usuarios');
+
 // limpieza
 await a.from('registros').delete().gte('id', 0); await a.from('dias').delete().gte('fecha', '2000-01-01');
 console.log(fallas ? `${fallas} FALLAS` : 'todo OK'); process.exit(fallas ? 1 : 0);

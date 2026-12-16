@@ -291,3 +291,13 @@ details summary { cursor: pointer; color: var(--gris); font-size: 14px; padding:
 .zonas { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
 .zonas::-webkit-scrollbar { display: none; }
 .chip.chico { min-height: 34px; padding: 0 12px; font-size: 14px; flex: none; }
+.icono.mic { color: var(--brasa); }
+
+/* Usuarios (admin) */
+.usuario { display: grid; gap: 6px; }
+.usuario.inactivo { opacity: .75; }
+.usuario-cabeza { display: flex; align-items: center; gap: 8px; }
+.etiqueta { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--arena); color: var(--gris); }
+.etiqueta.activa { background: #DCEBE2; color: var(--pino); }
+.etiqueta.apagada { background: #F3D9CC; color: var(--brasa); }
+.btn.peligro { color: var(--brasa); border-color: var(--brasa); }

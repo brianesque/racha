@@ -101,3 +101,11 @@ test('preguntas sobre los datos', () => {
   assert.match(responderPregunta('cómo va la racha', d, '2026-12-16', cat), /Racha de 1 día.*flexiones 20\/40/);
   assert.match(responderPregunta('mejor serie de dominadas', d, '2026-12-16', cat), /mejor serie es 8/);
 });
+
+test('varios ejercicios sin pausas, cada uno con su medida (frase de Brian del 16/12)', () => {
+  assert.deepEqual(resumen(I('30 flexiones 15 sentadillas dos minutos de plancha')), [{ id: 2, v: [30], falta: null }, { id: 31, v: [15], falta: null }, { id: 3, v: [120], falta: null }]);
+  assert.deepEqual(resumen(I('30 flexiones. 15 sentadillas. Dos minutos de plancha.')), [{ id: 2, v: [30], falta: null }, { id: 31, v: [15], falta: null }, { id: 3, v: [120], falta: null }]);
+  assert.deepEqual(resumen(I('flexiones 30 sentadillas 15 plancha 2 minutos')), [{ id: 2, v: [30], falta: null }, { id: 31, v: [15], falta: null }, { id: 3, v: [120], falta: null }]);
+  assert.deepEqual(resumen(I('3 series de 8 chin-ups 1 minuto de sentadilla isométrica 20 abdominales bajos')), [{ id: 8, v: [8, 8, 8], falta: null }, { id: 5, v: [60], falta: null }, { id: 4, v: [20], falta: null }]);
+  assert.deepEqual(resumen(I('10 elevación de piernas colgado 12 zancadas')), [{ id: 40, v: [10], falta: null }, { id: 32, v: [12], falta: null }]);
+});

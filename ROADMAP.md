@@ -48,9 +48,10 @@ Hecho:
 - Pregunta lo que falta: variante ("dominadas" o "abdominales" a secas), cantidad, o segundos/minutos si el número no tiene unidad. Se responde con botones o dictando ("agarre ancho", "la segunda", "normales"). Flexiones y plancha a secas (de la mínima) no preguntan.
 - Busca por nombre y sinónimos. Lo que no reconoce lo dice ("No entendí: «10 burpees»").
 - Compara con el día anterior y la semana al anotar. Responde: "¿cómo va la racha?", "¿qué hice ayer?", "¿cuántas X hoy/ayer/esta semana/la semana pasada?", "¿mejor serie de X?".
-- Botón de micrófono propio: aparece si el navegador lo ofrece; si falla, se oculta solo y avisa.
+- Botón de micrófono propio (anda en el iPhone de Brian, iOS 27.2.1): escucha con pausas y corta tras 3,5 s de silencio o al tocarlo de nuevo. Si falla avisa, pero no se oculta.
+- QA 16/12: varios ejercicios dichos sin pausa ("30 flexiones 15 sentadillas dos minutos de plancha") se separan por ejercicio, cada uno con su medida. Recuadro sin título ni explicación, con un ejemplo abajo.
 - Buscador de ejercicios con filtro por zona (Superior, Inferior, Core, Cardio, Equilibrio, Elongación).
-A verificar en el iPhone: si el micrófono propio anda en la app instalada (iOS 27.2.1; un reporte no oficial dice que sí desde 26.6), y si al usarlo se corta la música.
+A verificar en el iPhone: que el micrófono propio aguante pausas sin repetir texto (modo continuo, no verificado en iOS) y si al usarlo se corta la música.
 Más adelante (si hace falta): charla libre con IA (Gemini tiene plan gratis, con límites a verificar y datos por Google).
 
 ### 5. Avisos, exportación y mantenimiento
@@ -76,6 +77,9 @@ Más adelante (si hace falta): charla libre con IA (Gemini tiene plan gratis, co
 - Pasos de Apple Health (Atajo de iPhone o app nativa).
 - Clima para elegir Plan A o B.
 - Mapa de parques de calistenia de Tel Aviv.
+
+### Admin (hecho el 16/12)
+- Brian es admin (`perfiles.es_admin`). En el menú, solo para él: "Usuarios (admin)", con todas las cuentas (creada, último ingreso, cargas), Desactivar/Activar y Borrar (cuenta y datos). Funciones de la base `admin_usuarios`, `admin_activar`, `admin_borrar` que comprueban que sea admin. Desactivar bloquea el ingreso y cierra sesiones (la abierta deja de andar en menos de 1 hora).
 
 ## Decisiones abiertas
 - Recuperación de contraseña: sin mail hoy no hay forma. Opciones: que Brian la resetee desde Supabase, o una pregunta de seguridad.

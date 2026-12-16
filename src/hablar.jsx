@@ -6,7 +6,6 @@ import { filasDeCarga, formatoTiempo } from './logic.js';
 import { comparar, esPregunta, interpretar, pregunta, prepararCatalogo, responder, responderPregunta, textoItem } from './voz.js';
 
 const SR = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
-const CLAVE_VOZ = 'racha-voz-propia';
 
 // Ítem completo → elemento de la lista "Por guardar" (mismo formato que el formulario).
 export function pendienteDeItem(item, fecha) {
@@ -30,7 +29,7 @@ export function Dictado({ d, fecha, hoy, editar, onAgregar, onFecha, autofoco })
   const [charla, setCharla] = useState([]); // { quien: 'vos'|'app', texto }
   const [cola, setCola] = useState([]); // ítems con algo por preguntar
   const [escuchando, setEscuchando] = useState(false);
-  const [vozPropia, setVozPropia] = useState(() => { try { return !!SR && localStorage.getItem(CLAVE_VOZ) !== 'no'; } catch { return !!SR; } });
+  const vozPropia = !!SR;
   const campo = useRef(null);
   const rec = useRef(null);
   useEffect(() => { if (autofoco) campo.current?.focus(); }, []);
@@ -97,6 +96,7 @@ export function Dictado({ d, fecha, hoy, editar, onAgregar, onFecha, autofoco })
   function enviar(e) { e.preventDefault(); procesar(texto); }
 
   // Botón propio de voz: en apps de inicio de iPhone puede no estar permitido; si falla, se oculta.
+  // Escucha seguido aunque hagas pausas; corta solo tras unos segundos de silencio o al tocar de nuevo.
   function escuchar() {
     if (escuchando) { rec.current?.stop(); return; }
     try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch { /* nada */ }
@@ -104,33 +104,39 @@ export function Dictado({ d, fecha, hoy, editar, onAgregar, onFecha, autofoco })
     rec.current = r;
     r.lang = 'es-AR';
     r.interimResults = true;
-    r.continuous = false;
+    r.continuous = true;
     let final = '';
-    let oyo = false;
-    const vigia = setTimeout(() => { if (!oyo) { r.abort(); fallo('no arrancó'); } }, 8000);
-    r.onaudiostart = () => { oyo = true; };
+    let silencio = setTimeout(() => r.stop(), 8000);
     r.onresult = (ev) => {
-      oyo = true;
-      const partes = [...ev.results].map((x) => x[0].transcript);
+      // iPhone a veces repite el tramo anterior dentro del siguiente: se queda el más largo.
+      const partes = [];
+      for (const x of ev.results) {
+        const t = x[0].transcript.trim();
+        if (!t) continue;
+        if (partes.length && t.toLowerCase().startsWith(partes.at(-1).toLowerCase())) partes[partes.length - 1] = t;
+        else partes.push(t);
+      }
       final = partes.join(' ');
       setTexto(final);
+      clearTimeout(silencio);
+      silencio = setTimeout(() => r.stop(), 3500);
     };
-    r.onerror = (ev) => { clearTimeout(vigia); if (ev.error !== 'aborted' && ev.error !== 'no-speech') fallo(ev.error); };
-    r.onend = () => { clearTimeout(vigia); setEscuchando(false); if (final.trim()) procesar(final); };
-    try { r.start(); setEscuchando(true); } catch (err) { clearTimeout(vigia); fallo(err.message); }
-  }
-  function fallo(motivo) {
-    setEscuchando(false);
-    try { localStorage.setItem(CLAVE_VOZ, 'no'); } catch { /* nada */ }
-    setVozPropia(false);
-    decir([{ quien: 'app', texto: `El micrófono propio no anda acá (${motivo}). Usá el micrófono del teclado.` }]);
+    r.onerror = (ev) => {
+      if (ev.error === 'aborted' || ev.error === 'no-speech') return;
+      const motivo = ev.error === 'not-allowed' || ev.error === 'service-not-allowed'
+        ? 'No hay permiso para el micrófono. Revisalo en Ajustes del iPhone o usá el micrófono del teclado.'
+        : `El micrófono falló (${ev.error}). Probá de nuevo o usá el del teclado.`;
+      decir([{ quien: 'app', texto: motivo }]);
+    };
+    r.onend = () => { clearTimeout(silencio); setEscuchando(false); rec.current = null; if (final.trim()) procesar(final); };
+    try { r.start(); setEscuchando(true); }
+    catch (err) { clearTimeout(silencio); decir([{ quien: 'app', texto: `El micrófono no arrancó (${err.message}).` }]); }
   }
 
   const q = cola[0] ? pregunta(cola[0]) : null;
 
   return (
     <section class="tarjeta dictado" aria-label="Contá lo que hiciste">
-      <p class="rotulo">Contá lo que hiciste</p>
       {charla.length > 0 && (
         <div class="charla" aria-live="polite" ref={caja}>
           {charla.map((m, i) => <p key={i} class={`burbuja de-${m.quien}`}>{m.texto}</p>)}
@@ -143,7 +149,7 @@ export function Dictado({ d, fecha, hoy, editar, onAgregar, onFecha, autofoco })
       )}
       <form class="fila-dictado" onSubmit={enviar}>
         <textarea ref={campo} rows={2} value={texto} onInput={(e) => setTexto(e.currentTarget.value)}
-          placeholder={q ? 'Respondé acá…' : '3 series de 8 chin-ups y 1 minuto de plancha'}
+          placeholder={q ? 'Respondé acá…' : 'Contá lo que hiciste'}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); procesar(texto); } }} />
         {vozPropia && (
           <button type="button" class={`icono mic ${escuchando ? 'activo' : ''}`} aria-label={escuchando ? 'Dejar de escuchar' : 'Hablar'} onClick={escuchar}>
@@ -152,7 +158,7 @@ export function Dictado({ d, fecha, hoy, editar, onAgregar, onFecha, autofoco })
         )}
         <button class="btn primario" disabled={!texto.trim()}>Listo</button>
       </form>
-      {!charla.length && <p class="nota">Tocá el campo y usá el micrófono del teclado. También podés preguntar: "¿cómo va la racha?", "¿cuántas flexiones esta semana?".</p>}
+      {!charla.length && <p class="nota">Ej.: “30 flexiones, 3 series de 8 dominadas, 2 minutos de plancha”</p>}
     </section>
   );
 }

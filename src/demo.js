@@ -14,6 +14,7 @@ const estado = {
   dias: [{ fecha: sumarDias(hoy, -3), tipo_dia: 'Otro deporte', deporte: 'Vóley playa', cansancio: 6, entrene: false }],
   deportes: [{ id: 900, fecha: sumarDias(hoy, -3), deporte: 'Vóley playa', cansancio: 6 }],
   usuario: 'demo',
+  esAdmin: true,
   rutinas: [
     { id: 1, nombre: 'Mínima de 5 minutos', descripcion: '1 min de plancha, 40 flexiones, 1 min de sentadilla isométrica', lugar: 'Casa', plan: null, para: 'cualquiera', tipo: 'series', minutos: 5, nivel: 'Mínima', orden: 1,
       pasos: [{ id: 1, orden: 1, ejercicio_id: 3, series: 1, tiempo_seg: 60, descanso_seg: 30 }, { id: 2, orden: 2, ejercicio_id: 2, series: 1, repeticiones: 40, descanso_seg: 30 }, { id: 3, orden: 3, ejercicio_id: 5, series: 1, tiempo_seg: 60, descanso_seg: 30 }] },
@@ -29,7 +30,15 @@ export const demoAuth = {
   onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
   signOut: async () => {},
 };
+let usuariosDemo = [
+  { id: 'demo', usuario: 'demo', creado: '2026-12-15T15:00:00Z', ultimo_ingreso: '2026-12-16T15:00:00Z', activo: true, es_admin: true, cargas: 8, ultima_carga: hoy },
+  { id: 'u2', usuario: 'qa_prueba', creado: '2026-12-15T14:32:00Z', ultimo_ingreso: '2026-12-16T14:02:00Z', activo: true, es_admin: false, cargas: 0, ultima_carga: null },
+  { id: 'u3', usuario: 'juan', creado: '2026-12-16T10:00:00Z', ultimo_ingreso: null, activo: false, es_admin: false, cargas: 3, ultima_carga: sumarDias(hoy, -1) },
+];
 export const demo = {
+  listarUsuarios: async () => structuredClone(usuariosDemo),
+  activarUsuario: async (uid, activo) => { usuariosDemo = usuariosDemo.map((u) => (u.id === uid ? { ...u, activo } : u)); },
+  borrarUsuario: async (uid) => { usuariosDemo = usuariosDemo.filter((u) => u.id !== uid); },
   cargarTodo: async () => structuredClone(estado),
   completarDiasVacios: async () => 0,
   guardarDia: async (fecha, cambios, existente) => {
