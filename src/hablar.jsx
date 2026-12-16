@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icono } from './ui.jsx';
 import { filasDeCarga, formatoTiempo } from './logic.js';
-import { comparar, esPregunta, interpretar, pregunta, prepararCatalogo, responder, responderPregunta, textoItem } from './voz.js';
+import { comparar, esPregunta, normalizarFrase, unirResultados, interpretar, pregunta, prepararCatalogo, responder, responderPregunta, textoItem } from './voz.js';
 
 const SR = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 
@@ -32,6 +32,7 @@ export function Dictado({ d, fecha, hoy, editar, onAgregar, onFecha, autofoco })
   const vozPropia = !!SR;
   const campo = useRef(null);
   const rec = useRef(null);
+  const ultimo = useRef({ clave: '', cuando: 0 });
   useEffect(() => { if (autofoco) campo.current?.focus(); }, []);
   useEffect(() => () => rec.current?.abort?.(), []);
   const caja = useRef(null);
@@ -57,6 +58,12 @@ export function Dictado({ d, fecha, hoy, editar, onAgregar, onFecha, autofoco })
   function procesar(entrada, botonValor) {
     const t = (entrada ?? '').trim();
     if (!t && botonValor == null) return;
+    // El mismo texto dos veces seguidas en pocos segundos (micrófono + Listo) se toma una sola vez.
+    if (botonValor == null) {
+      const clave = normalizarFrase(t);
+      if (ultimo.current.clave === clave && Date.now() - ultimo.current.cuando < 8000) { setTexto(''); return; }
+      ultimo.current = { clave, cuando: Date.now() };
+    }
     const salida = [];
     let nuevaCola = [...cola];
     if (botonValor == null) decir([{ quien: 'vos', texto: t }]);
@@ -95,42 +102,51 @@ export function Dictado({ d, fecha, hoy, editar, onAgregar, onFecha, autofoco })
 
   function enviar(e) { e.preventDefault(); procesar(texto); }
 
-  // Botón propio de voz: en apps de inicio de iPhone puede no estar permitido; si falla, se oculta.
-  // Escucha seguido aunque hagas pausas; corta solo tras unos segundos de silencio o al tocar de nuevo.
+  // Botón propio de voz. Escucha aunque hagas pausas; corta tras unos segundos de silencio o al tocarlo de nuevo.
+  // Cada sesión entrega su texto una sola vez; si no llega texto, muestra qué pasó para poder revisarlo.
   function escuchar() {
     if (escuchando) { rec.current?.stop(); return; }
+    rec.current?.abort?.();
     try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch { /* nada */ }
     const r = new SR();
     rec.current = r;
     r.lang = 'es-AR';
     r.interimResults = true;
     r.continuous = true;
+    const eventos = [];
     let final = '';
-    let silencio = setTimeout(() => r.stop(), 8000);
+    let errorVoz = null;
+    let corte = null;
+    const cortarEn = (ms) => { clearTimeout(corte); corte = setTimeout(() => { eventos.push('corte'); r.stop(); }, ms); };
+    const mia = () => rec.current === r;
+    cortarEn(15000); // si no empezás a hablar en 15 s, corta
+    r.onstart = () => eventos.push('inicio');
+    r.onaudiostart = () => eventos.push('audio');
+    r.onspeechstart = () => { eventos.push('voz'); cortarEn(60000); };
+    r.onspeechend = () => { eventos.push('fin de voz'); cortarEn(2500); };
+    r.onnomatch = () => eventos.push('sin coincidencia');
     r.onresult = (ev) => {
-      // iPhone a veces repite el tramo anterior dentro del siguiente: se queda el más largo.
-      const partes = [];
-      for (const x of ev.results) {
-        const t = x[0].transcript.trim();
-        if (!t) continue;
-        if (partes.length && t.toLowerCase().startsWith(partes.at(-1).toLowerCase())) partes[partes.length - 1] = t;
-        else partes.push(t);
-      }
-      final = partes.join(' ');
+      if (!mia()) return;
+      eventos.push(`resultado ${ev.results.length}`);
+      final = unirResultados(ev.results);
       setTexto(final);
-      clearTimeout(silencio);
-      silencio = setTimeout(() => r.stop(), 3500);
+      cortarEn(3500);
     };
-    r.onerror = (ev) => {
-      if (ev.error === 'aborted' || ev.error === 'no-speech') return;
-      const motivo = ev.error === 'not-allowed' || ev.error === 'service-not-allowed'
+    r.onerror = (ev) => { eventos.push(`error ${ev.error}`); errorVoz = ev.error; };
+    r.onend = () => {
+      clearTimeout(corte);
+      if (!mia()) return;
+      rec.current = null;
+      setEscuchando(false);
+      if (final.trim()) { procesar(final); return; }
+      if (errorVoz === 'aborted') return;
+      const motivo = errorVoz === 'not-allowed' || errorVoz === 'service-not-allowed'
         ? 'No hay permiso para el micrófono. Revisalo en Ajustes del iPhone o usá el micrófono del teclado.'
-        : `El micrófono falló (${ev.error}). Probá de nuevo o usá el del teclado.`;
+        : `No me llegó texto del micrófono. Probá de nuevo o usá el del teclado. (Detalle: ${eventos.join(', ') || 'sin eventos'})`;
       decir([{ quien: 'app', texto: motivo }]);
     };
-    r.onend = () => { clearTimeout(silencio); setEscuchando(false); rec.current = null; if (final.trim()) procesar(final); };
     try { r.start(); setEscuchando(true); }
-    catch (err) { clearTimeout(silencio); decir([{ quien: 'app', texto: `El micrófono no arrancó (${err.message}).` }]); }
+    catch (err) { clearTimeout(corte); rec.current = null; decir([{ quien: 'app', texto: `El micrófono no arrancó (${err.message}).` }]); }
   }
 
   const q = cola[0] ? pregunta(cola[0]) : null;

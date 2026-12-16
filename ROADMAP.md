@@ -51,6 +51,7 @@ Hecho:
 - Botón de micrófono propio (anda en el iPhone de Brian, iOS 27.2.1): escucha con pausas y corta tras 3,5 s de silencio o al tocarlo de nuevo. Si falla avisa, pero no se oculta.
 - QA 16/12: varios ejercicios dichos sin pausa ("30 flexiones 15 sentadillas dos minutos de plancha") se separan por ejercicio, cada uno con su medida. Recuadro sin título ni explicación, con un ejemplo abajo.
 - Buscador de ejercicios con filtro por zona (Superior, Inferior, Core, Cardio, Equilibrio, Elongación).
+- QA 16/12 (2): no duplica lo dictado (tramos repetidos del iPhone y doble envío), palabras que no son ejercicio cortan la frase y no se pegan al de al lado ("trote cinco minutos estocadas…"), sin total semanal en las respuestas, "estocada(s)" sinónimo de Zancadas, y si el micrófono no devuelve texto muestra el detalle de lo que pasó.
 A verificar en el iPhone: que el micrófono propio aguante pausas sin repetir texto (modo continuo, no verificado en iOS) y si al usarlo se corta la música.
 Más adelante (si hace falta): charla libre con IA (Gemini tiene plan gratis, con límites a verificar y datos por Google).
 

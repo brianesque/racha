@@ -29,7 +29,7 @@ function numerosEnPalabras(t) {
 }
 
 // ───── Normalización ─────
-const VACIAS = new Set(['de', 'del', 'con', 'en', 'la', 'el', 'las', 'los', 'al', 'a', 'y', 'e', 'hice', 'hize', 'hoy', 'tambien', 'mas', 'unas', 'unos', 'otra', 'otras', 'otro', 'otros', 'mi', 'me', 'que', 'algo', 'despues', 'luego', 'cada', 'una', 'un', 'uno', 'ayer', 'anteayer', 'antes']);
+const VACIAS = new Set(['bueno', 'entonces', 'primero', 'aproximadamente', 'casi', 'menos', 'o', 'ok', 'listo', 'eh', 'este', 'esta', 'eso', 'fue', 'fueron', 'termine', 'empece', 'arranque', 'sin', 'por', 'lado', 'total', 'de', 'del', 'con', 'en', 'la', 'el', 'las', 'los', 'al', 'a', 'y', 'e', 'hice', 'hize', 'hoy', 'tambien', 'mas', 'unas', 'unos', 'otra', 'otras', 'otro', 'otros', 'mi', 'me', 'que', 'algo', 'despues', 'luego', 'cada', 'una', 'un', 'uno', 'ayer', 'anteayer', 'antes']);
 
 // "flexiones" → "flexion", "dominadas" → "dominada", "abdominales" → "abdominal"; igual a ambos lados.
 function raiz(p) {
@@ -137,13 +137,26 @@ function partirPorEjercicios(tramo, catalogo) {
   hallados.sort((a, b) => b.largo - a.largo || a.desde - b.desde);
   const menciones = [];
   for (const h of hallados) if (!menciones.some((m) => h.desde <= m.hasta && m.desde <= h.hasta)) menciones.push(h);
+  // Palabras que no son ejercicio, número ni unidad ("estocadas" si no está en el catálogo) también cortan,
+  // para que sus números no se peguen al ejercicio de al lado.
+  const desconocida = (w, wi) => !menciones.some((m) => wi >= m.desde && wi <= m.hasta)
+    && !/\d/.test(w) && palabras(w).some((p) => !VACIAS.has(p) && !UNIDADES_TXT.has(raiz(p)));
+  for (let wi = 0; wi < words.length; wi++) {
+    if (!desconocida(words[wi], wi)) continue;
+    let fin = wi;
+    while (fin + 1 < words.length && desconocida(words[fin + 1], fin + 1)) fin++;
+    menciones.push({ desde: wi, hasta: fin, desconocida: true });
+    wi = fin;
+  }
   if (menciones.length < 2) return [tramo];
   menciones.sort((a, b) => a.desde - b.desde);
   const numeroAntes = words.slice(0, menciones[0].desde).some((w) => /\d/.test(w));
   const partes = menciones.map((m, i) => {
     const ini = numeroAntes ? (i === 0 ? 0 : menciones[i - 1].hasta + 1) : (i === 0 ? 0 : m.desde);
     const fin = numeroAntes ? (i === menciones.length - 1 ? words.length - 1 : m.hasta) : (i === menciones.length - 1 ? words.length - 1 : menciones[i + 1].desde - 1);
-    return words.slice(ini, fin + 1).join(' ');
+    const texto = words.slice(ini, fin + 1).join(' ');
+    // Una palabra suelta sin números ("bueno") no es una carga: se descarta.
+    return m.desconocida && !/\d/.test(texto) ? '' : texto;
   });
   return partes.filter(Boolean);
 }
@@ -337,11 +350,27 @@ export function comparar(item, d, fecha) {
   const nuevo = item.valores.reduce((a, b) => a + b, 0);
   const enDia = total(d.totales[fecha]?.[ej.id], ej) + nuevo;
   const ayer = total(d.totales[sumarDias(fecha, -1)]?.[ej.id], ej);
-  const semana = sumaRango(d.totales, ej, inicioSemana(fecha), fecha) + nuevo;
-  const partes = [];
-  if (ayer) partes.push(`día anterior ${fmt(ej, ayer)}`);
-  if (semana !== enDia) partes.push(`semana ${fmt(ej, semana)}`);
-  return `${ej.nombre}: ${fmt(ej, enDia)} en el día${partes.length ? ` (${partes.join(' · ')})` : ''}`;
+  return `${ej.nombre}: ${fmt(ej, enDia)} en el día${ayer ? ` (día anterior ${fmt(ej, ayer)})` : ''}`;
 }
 
 export { MINIMA };
+
+export const normalizarFrase = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ]+/g, ' ').trim();
+
+// Junta los tramos que devuelve el reconocimiento. En iPhone un tramo puede repetir el anterior
+// (entero o con otra puntuación): se queda con el más completo y no duplica.
+export function unirResultados(results) {
+  const partes = [];
+  for (const x of results) {
+    const t = (x[0]?.transcript ?? '').trim();
+    const n = normalizarFrase(t);
+    if (!n) continue;
+    const prev = partes.length ? normalizarFrase(partes.at(-1)) : '';
+    if (prev && n.includes(prev)) partes[partes.length - 1] = t;
+    else if (prev && prev.includes(n)) continue;
+    else if (partes.some((p) => normalizarFrase(p) === n)) continue;
+    else partes.push(t);
+  }
+  return partes.join(' ');
+}
+

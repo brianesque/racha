@@ -10,7 +10,7 @@ export const CATALOGO = [
   [21, 'Dominadas negativas', R, []], [22, 'Dominadas con banda', R, []], [23, 'Remo invertido', R, []], [24, 'Jalón al pecho', R, []],
   [25, 'Dorsalera', R, []], [26, 'Remo bajo', R, []], [27, 'Remo T', R, []], [28, 'Curl de bíceps con barra', R, []],
   [29, 'Curl de bíceps con mancuernas', R, []], [30, 'Bíceps en polea', R, []], [31, 'Sentadillas', R, ['sentadilla', 'sentadillas']],
-  [32, 'Zancadas', R, []], [33, 'Step-ups', R, []], [34, 'Puente de glúteos', R, []], [35, 'Peso muerto', R, []],
+  [32, 'Zancadas', R, ['estocada', 'estocadas']], [33, 'Step-ups', R, []], [34, 'Puente de glúteos', R, []], [35, 'Peso muerto', R, []],
   [36, 'Sillón de cuádriceps', R, []], [37, 'Sillón femoral', R, []], [38, 'Pierna', R, []], [39, 'Abdominales', R, ['abdominales', 'abdos']],
   [40, 'Elevación de piernas colgado', R, []], [41, 'L-sit adaptado', T, []], [42, 'Mountain climbers', R, []], [43, 'Giros rusos', R, []],
   [44, 'Bicicleta', T, []], [45, 'Cinta', T, []], [46, 'Equilibrio sobre una pierna', T, []], [47, 'Caminata talón-punta', R, []],

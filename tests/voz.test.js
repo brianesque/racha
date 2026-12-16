@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretar, pregunta, responder, prepararCatalogo, responderPregunta, esPregunta, textoItem } from '../src/voz.js';
+import { unirResultados, interpretar, pregunta, responder, prepararCatalogo, responderPregunta, esPregunta, textoItem } from '../src/voz.js';
 import { CATALOGO } from './catalogo.js';
 import { totalesPorFecha } from '../src/logic.js';
 
@@ -108,4 +108,23 @@ test('varios ejercicios sin pausas, cada uno con su medida (frase de Brian del 1
   assert.deepEqual(resumen(I('flexiones 30 sentadillas 15 plancha 2 minutos')), [{ id: 2, v: [30], falta: null }, { id: 31, v: [15], falta: null }, { id: 3, v: [120], falta: null }]);
   assert.deepEqual(resumen(I('3 series de 8 chin-ups 1 minuto de sentadilla isométrica 20 abdominales bajos')), [{ id: 8, v: [8, 8, 8], falta: null }, { id: 5, v: [60], falta: null }, { id: 4, v: [20], falta: null }]);
   assert.deepEqual(resumen(I('10 elevación de piernas colgado 12 zancadas')), [{ id: 40, v: [10], falta: null }, { id: 32, v: [12], falta: null }]);
+});
+
+test('frase de Brian del 16/12: trote y estocadas; las palabras desconocidas no se pegan', () => {
+  assert.deepEqual(resumen(I('trote cinco minutos Estocadas dos series de 15 repeticiones')), [{ id: 6, v: [300], falta: null }, { id: 32, v: [15, 15], falta: null }]);
+  const r = I('trote cinco minutos burpees dos series de 15 repeticiones');
+  assert.deepEqual(resumen(r), [{ id: 6, v: [300], falta: null }]);
+  assert.deepEqual(r.noEntendido, ['burpees 2 series de 15 repeticiones']);
+  const r2 = I('10 burpees 20 flexiones');
+  assert.deepEqual(resumen(r2), [{ id: 2, v: [20], falta: null }]);
+  assert.deepEqual(r2.noEntendido, ['10 burpees']);
+  assert.deepEqual(resumen(I('bueno hice 40 flexiones entonces 1 minuto de plancha')), [{ id: 2, v: [40], falta: null }, { id: 3, v: [60], falta: null }]);
+});
+
+test('micrófono: tramos repetidos no se duplican', () => {
+  const R = (...ts) => ts.map((t) => [{ transcript: t }]);
+  assert.equal(unirResultados(R('30 flexiones', '30 flexiones 15 sentadillas')), '30 flexiones 15 sentadillas');
+  assert.equal(unirResultados(R('30 flexiones.', '30 flexiones')), '30 flexiones');
+  assert.equal(unirResultados(R('Trote cinco minutos', 'trote cinco minutos', 'Estocadas dos series')), 'trote cinco minutos Estocadas dos series');
+  assert.equal(unirResultados(R('30 flexiones', '15 sentadillas')), '30 flexiones 15 sentadillas');
 });
