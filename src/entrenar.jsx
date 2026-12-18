@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Chips, Icono } from './ui.jsx';
+import { Chips, Icono, Segmentado } from './ui.jsx';
 import { SelectorEjercicio } from './pantallas.jsx';
 import { formatoTiempo, hoyISO, parseTiempo, sumarDias, tipoProgramado } from './logic.js';
 import { avanzar, fasesIntervalos, fasesRutina, gruposDeFecha, gruposRepetidos, planCircuito, planSonidos, precargaDeCircuito, precargaDeFases } from './timer.js';
@@ -11,7 +11,7 @@ export const NOTA_HOMBRO = 'Hombro: si duele, cortá ese ejercicio y seguí con 
 // Opciones del timer guardadas en el teléfono: la próxima vez arranca con lo último que usaste.
 const CLAVE_OPCIONES = 'racha-timer';
 function leerOpciones() {
-  const base = { modo: 'Tiempo', ejercicioId: 0, trabajo: 60, descanso: 30, rondas: 3, previa: 10, pitidos: true, mitad: true, circuito: [], minutos: 15, duracion: 300 };
+  const base = { modo: 'Tiempo', ejercicioId: 0, trabajo: 60, descanso: 30, rondas: 3, previa: 10, pitidos: true, mitad: true, circuito: [], minutos: 15, duracion: 300, libre: false };
   try { return { ...base, ...JSON.parse(localStorage.getItem(CLAVE_OPCIONES) ?? '{}') }; } catch { return base; }
 }
 function guardarOpciones(o) { try { localStorage.setItem(CLAVE_OPCIONES, JSON.stringify(o)); } catch { /* sin almacenamiento */ } }
@@ -149,6 +149,19 @@ function Intervalos({ d, op, cambiar }) {
 function Cronometro({ op, cambiar }) {
   const [fases, setFases] = useState(null);
   const [fin, setFin] = useState(null);
+  const [libre, setLibre] = useState(null); // en marcha el cronómetro libre
+
+  if (fin?.libre) {
+    return (
+      <section class="tarjeta final">
+        <h2>¡Listo!</h2>
+        <p class="sub">Tiempo: {formatoTiempo(fin.seg)}.</p>
+        <button class="btn primario ancho" onClick={() => ir('registrar')}>Cargar lo que hice</button>
+        <button class="btn ancho" onClick={() => setFin(null)}>Otra vez</button>
+      </section>
+    );
+  }
+  if (libre) return <CronometroLibre previa={op.previa} onTerminar={(seg) => { setLibre(null); setFin({ libre: true, seg }); }} />;
 
   if (fin) {
     return (
@@ -175,13 +188,67 @@ function Cronometro({ op, cambiar }) {
   return (
     <>
       <section class="tarjeta form">
-        <p class="rotulo">Cronómetro</p>
-        <p class="sub">Una cuenta regresiva y listo. Sin rondas.</p>
-        <CampoTiempo etiqueta="Duración (m:ss)" valor={op.duracion} onCambio={(v) => cambiar({ duracion: v })} />
+        <Segmentado etiqueta="Tipo de cronómetro" opciones={[{ valor: false, texto: 'Con tiempo' }, { valor: true, texto: 'Libre' }]} valor={!!op.libre} onCambio={(v) => cambiar({ libre: v })} />
+        {op.libre
+          ? <p class="sub">Cuenta hacia arriba hasta que toques Terminar.</p>
+          : <CampoTiempo etiqueta="Duración (m:ss)" valor={op.duracion} onCambio={(v) => cambiar({ duracion: v })} />}
       </section>
-      <Opciones op={op} cambiar={cambiar} textoPitidos="Pitido al terminar" nota="Al terminar: 3-2-1 y pitido final · a mitad: tres toques ásperos." />
-      <button class="btn primario ancho grande-btn" disabled={!(op.duracion > 0)} onClick={empezar}>Empezar</button>
+      {op.libre ? (
+        <section class="tarjeta">
+          <p class="rotulo">Cuenta previa</p>
+          <Chips etiqueta="Cuenta previa" opciones={[{ valor: 0, texto: 'Sin cuenta' }, { valor: 5, texto: '5 s' }, { valor: 10, texto: '10 s' }]} valor={op.previa} onCambio={(v) => cambiar({ previa: v })} />
+        </section>
+      ) : <Opciones op={op} cambiar={cambiar} textoPitidos="Pitido al terminar" nota="Al terminar: 3-2-1 y pitido final · a mitad: tres toques ásperos." />}
+      {op.libre
+        ? <button class="btn primario ancho grande-btn" onClick={() => { prepararAudio(); setLibre(true); }}>Empezar</button>
+        : <button class="btn primario ancho grande-btn" disabled={!(op.duracion > 0)} onClick={empezar}>Empezar</button>}
     </>
+  );
+}
+
+// Cronómetro libre: cuenta hacia arriba por reloj (sigue si salís de la app), con pausa y Terminar.
+function CronometroLibre({ previa, onTerminar }) {
+  const [, setTick] = useState(0);
+  const est = useRef(null);
+  if (!est.current) est.current = { arranca: Date.now() + previa * 1000, acumulado: 0, pausa: null, sono: false };
+  const e = est.current;
+  useEffect(() => {
+    mantenerPantalla(true);
+    const t = setInterval(() => {
+      if (!e.sono && e.pausa == null && Date.now() >= e.arranca) { e.sono = true; sonar('trabajo'); }
+      setTick((x) => x + 1);
+    }, 200);
+    return () => { clearInterval(t); cancelar(); mantenerPantalla(false); };
+  }, []);
+  const ahora = Date.now();
+  const enPrevia = e.pausa == null && ahora < e.arranca;
+  const ms = e.pausa != null ? e.acumulado : e.acumulado + Math.max(0, ahora - e.arranca);
+  const pausar = () => { e.acumulado = ms; e.pausa = ahora; setTick((x) => x + 1); };
+  const seguir = () => { e.arranca = Date.now(); e.pausa = null; setTick((x) => x + 1); };
+  const reiniciar = () => { e.acumulado = 0; e.arranca = Date.now(); e.pausa = e.pausa != null ? Date.now() : null; setTick((x) => x + 1); };
+  return (
+    <div class="reproductor">
+      <p class="sub centro">Cronómetro libre</p>
+      <span class={`pastilla ${enPrevia ? 'previa' : 'trabajo'}`}>{enPrevia ? 'PREPARATE' : e.pausa != null ? 'EN PAUSA' : 'EN MARCHA'}</span>
+      <div class="anillo">
+        <svg width="240" height="240" viewBox="0 0 240 240" aria-hidden="true">
+          <circle cx="120" cy="120" r={RADIO} fill="none" stroke="#E0DACB" stroke-width="14" />
+          {!enPrevia && <circle cx="120" cy="120" r={RADIO} fill="none" class="arco trabajo" stroke-width="14" stroke-linecap="round"
+            stroke-dasharray={CIRC} stroke-dashoffset={CIRC * (1 - (ms / 60000) % 1)} transform="rotate(-90 120 120)" />}
+        </svg>
+        <div class="anillo-centro">
+          <span class="numero-fase" aria-live="off">{enPrevia ? Math.ceil((e.arranca - ahora) / 1000) : formatoTiempo(Math.floor(ms / 1000))}</span>
+          <span class="sub">{enPrevia ? 'arrancamos' : 'la vuelta marca cada minuto'}</span>
+        </div>
+      </div>
+      <div class="controles">
+        <button class="redondo" aria-label="Volver a cero" onClick={reiniciar}><Icono nombre="actualizar" /></button>
+        {e.pausa != null
+          ? <button class="redondo principal" aria-label="Seguir" onClick={seguir}><Icono nombre="play" size={30} /></button>
+          : <button class="redondo principal" aria-label="Pausar" disabled={enPrevia} onClick={pausar}><Icono nombre="pausa" size={30} /></button>}
+      </div>
+      <button class="btn secundario" onClick={() => onTerminar(Math.floor(ms / 1000))}>Terminar</button>
+    </div>
   );
 }
 
